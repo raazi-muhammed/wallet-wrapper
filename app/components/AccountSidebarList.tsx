@@ -1,13 +1,15 @@
 "use client";
 
-import { useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import dynamic from "next/dynamic";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
-  AlertCircleIcon,
+  Calendar03Icon,
   ChevronRightIcon,
+  Database01Icon,
   LayoutListIcon,
   SparklesIcon,
 } from "@hugeicons/core-free-icons";
@@ -22,20 +24,16 @@ import {
   SidebarMenuButton,
 } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
-import { fetchAccounts, fetchApiStats } from "../actions";
+import { Button } from "@/components/ui/button";
+import { accountsQuery, recordsQuery, statsQuery } from "@/hooks/use-wallet-data";
+import { useIdlePreload } from "@/hooks/use-idle-preload";
 import type { Account } from "../actions";
 import { getAccountIcon } from "@/lib/utils";
 import { useDashboard } from "./DashboardProvider";
-import { SettingsPopover } from "./AccountRecordsView";
-
-function fmt(amount: number | undefined, currency: string | undefined) {
-  if (amount == null || !currency) return "—";
-  try {
-    return new Intl.NumberFormat(undefined, { style: "currency", currency, minimumFractionDigits: 2 }).format(amount);
-  } catch {
-    return `${currency} ${amount.toFixed(2)}`;
-  }
-}
+import { SettingsPopover } from "./SettingsPopover";
+import { AccountSearch } from "./AccountSearch";
+import { ErrorBox } from "./EditControls";
+import { formatMoney } from "@/lib/format";
 
 function SidebarSkeleton() {
   return (
@@ -78,29 +76,11 @@ function SidebarSkeleton() {
   );
 }
 
-function SidebarError() {
-  return (
-    <div className="flex flex-col items-center gap-2 px-6 py-10 text-center">
-      <HugeiconsIcon icon={AlertCircleIcon} className="size-5 text-danger" />
-      <p className="text-sm font-medium text-foreground">Couldn&apos;t load accounts</p>
-      <p className="text-xs text-muted">Your token may be invalid or expired. Check it in Settings.</p>
-    </div>
-  );
-}
-
 function SidebarBody({ accounts, pathname }: { accounts: Account[]; pathname: string }) {
-  const groupedAccounts = useMemo(
-    () =>
-      Array.from(
-        accounts.reduce((map, a) => {
-          const type = a.accountType || "Other";
-          if (!map.has(type)) map.set(type, []);
-          map.get(type)!.push(a);
-          return map;
-        }, new Map<string, typeof accounts>())
-      ).sort(([a], [b]) => a.localeCompare(b)),
-    [accounts]
-  );
+  const { session, period } = useDashboard();
+  const queryClient = useQueryClient();
+  // Start loading an account's records on hover, so they're usually ready by the time it's clicked.
+  const prefetchRecords = (accountId?: string) => queryClient.prefetchInfiniteQuery(recordsQuery(session, accountId, period));
 
   return (
     <>
@@ -110,7 +90,7 @@ function SidebarBody({ accounts, pathname }: { accounts: Account[]; pathname: st
             <SidebarMenu className="gap-0 rounded-lg overflow-hidden bg-card">
               <SidebarMenuItem>
                 <SidebarMenuButton asChild isActive={pathname === "/"} size="lg" className="rounded-none px-3">
-                  <Link href="/">
+                  <Link href="/" onPointerEnter={() => prefetchRecords()} onFocus={() => prefetchRecords()}>
                     <HugeiconsIcon icon={LayoutListIcon} className="size-4 shrink-0" />
                     <span className="font-medium">All Accounts</span>
                   </Link>
@@ -124,11 +104,26 @@ function SidebarBody({ accounts, pathname }: { accounts: Account[]; pathname: st
                   </Link>
                 </SidebarMenuButton>
               </SidebarMenuItem>
+              <SidebarMenuItem className="before:absolute before:inset-x-3 before:top-0 before:h-px before:bg-sidebar-border">
+                <SidebarMenuButton asChild isActive={pathname === "/planned"} size="lg" className="rounded-none px-3">
+                  <Link href="/planned">
+                    <HugeiconsIcon icon={Calendar03Icon} className="size-4 shrink-0" />
+                    <span className="font-medium">Planned Payments</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
 
-        {groupedAccounts.map(([type, accs]) => {
+        {Array.from(
+          accounts.reduce((map, a) => {
+            const type = a.accountType || "Other";
+            if (!map.has(type)) map.set(type, []);
+            map.get(type)!.push(a);
+            return map;
+          }, new Map<string, typeof accounts>())
+        ).sort(([a], [b]) => a.localeCompare(b)).map(([type, accs]) => {
           return (
             <SidebarGroup key={type} className="px-4 pt-0">
               <SidebarGroupLabel className="text-xs font-semibold tracking-widest text-sidebar-foreground/50 px-2">
@@ -145,6 +140,8 @@ function SidebarBody({ accounts, pathname }: { accounts: Account[]; pathname: st
                         <div className={`group/row relative flex items-center gap-1 px-3 py-3 transition-colors ${isActive ? "bg-sidebar-accent/10 before:absolute before:left-0 before:top-1/2 before:-translate-y-1/2 before:h-4 before:w-0.5 before:rounded-full before:bg-sidebar-primary" : "hover:bg-sidebar-accent/10"}`}>
                           <Link
                             href={`/account/${a.id}`}
+                            onPointerEnter={() => prefetchRecords(a.id)}
+                            onFocus={() => prefetchRecords(a.id)}
                             className="flex-1 flex items-center gap-2.5 min-w-0 text-left"
                           >
                             <div className="size-8 rounded-lg flex items-center justify-center shrink-0" style={{ background: `${a.color ?? "var(--muted-foreground)"}22` }}>
@@ -153,7 +150,7 @@ function SidebarBody({ accounts, pathname }: { accounts: Account[]; pathname: st
                             <div className="min-w-0">
                               <p className="text-sm font-medium truncate">{a.name}</p>
                               <p className={`text-xs tabular-nums ${bal < 0 ? "text-danger" : "text-sidebar-foreground/50"}`}>
-                                {fmt(bal, a.balance.currencyCode)}
+                                {formatMoney(bal, a.balance.currencyCode)}
                               </p>
                             </div>
                           </Link>
@@ -175,34 +172,60 @@ function SidebarBody({ accounts, pathname }: { accounts: Account[]; pathname: st
   );
 }
 
+// The modal (and its forms) loads on first open; until then the sidebar only needs this button.
+const ManageDataModal = dynamic(() => import("./ManageDataModal").then((m) => m.ManageDataModal));
+
+function preloadManageData() {
+  void import("./ManageDataModal");
+}
+
+function ManageDataButton() {
+  const [open, setOpen] = useState(false);
+  // Mounted from the first open on, so later closes keep the dialog's exit animation.
+  const [opened, setOpened] = useState(false);
+  useIdlePreload(preloadManageData);
+
+  return (
+    <>
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label="Manage accounts, categories, labels and budgets"
+        title="Manage data"
+        aria-expanded={open}
+        onClick={() => { setOpen(true); setOpened(true); }}
+        className="rounded-full text-muted hover:bg-secondary dark:hover:bg-secondary aria-expanded:bg-secondary focus-visible:border-transparent focus-visible:ring-0"
+      >
+        <HugeiconsIcon icon={Database01Icon} className="size-4" />
+      </Button>
+      {opened && <ManageDataModal open={open} onOpenChange={setOpen} />}
+    </>
+  );
+}
+
 export function AccountSidebarList() {
-  const { token, period, setPeriod, handleSave, handleDisconnect } = useDashboard();
+  const { session, maskedToken, tokenReady, period, setPeriod, handleSave, handleDisconnect } = useDashboard();
   const pathname = usePathname();
 
-  const { data: accounts = [], isLoading: accountsLoading, isError: accountsError } = useQuery({
-    queryKey: ["accounts", token],
-    queryFn: () => fetchAccounts(token),
-    enabled: !!token,
-  });
-
-  const { data: stats = null } = useQuery({
-    queryKey: ["stats", token],
-    queryFn: () => fetchApiStats(token),
-    enabled: !!token,
-  });
+  const { data: accounts = [], isLoading: accountsLoading, error: accountsError } = useQuery(accountsQuery(session));
+  const { data: stats = null } = useQuery(statsQuery(session));
 
   const activeAccounts = accounts.filter((a) => !a.archived);
-  const initialLoading = !!token && accountsLoading && activeAccounts.length === 0;
+  const initialLoading = !tokenReady || (!!session && accountsLoading && activeAccounts.length === 0);
 
-  if (!token) return null;
+  if (tokenReady && !session) return null;
 
   let content: React.ReactNode;
   if (initialLoading) {
     content = <SidebarSkeleton />;
-  } else if (accountsError && activeAccounts.length === 0) {
-    content = <SidebarError />;
   } else if (activeAccounts.length > 0) {
     content = <SidebarBody accounts={activeAccounts} pathname={pathname} />;
+  } else if (accountsError) {
+    content = (
+      <div className="px-4 pt-2">
+        <ErrorBox error={accountsError} />
+      </div>
+    );
   } else {
     return null;
   }
@@ -217,14 +240,19 @@ export function AccountSidebarList() {
     <Sidebar collapsible="none" className="h-full w-full">
       <div className="flex items-center justify-between pl-6 pr-4 pt-2 shrink-0">
         <span className="font-display text-xl font-bold text-sidebar-primary">Wallet</span>
-        <SettingsPopover
-          token={token}
-          stats={stats}
-          period={period}
-          setPeriod={setPeriod}
-          onSave={handleSave}
-          onDisconnect={handleDisconnect}
-        />
+        <div className="flex items-center">
+          {activeAccounts.length > 0 && <AccountSearch accounts={activeAccounts} />}
+          <ManageDataButton />
+          <SettingsPopover
+            connected={!!session}
+            maskedToken={maskedToken}
+            stats={stats}
+            period={period}
+            setPeriod={setPeriod}
+            onSave={handleSave}
+            onDisconnect={handleDisconnect}
+          />
+        </div>
       </div>
       {content}
     </Sidebar>

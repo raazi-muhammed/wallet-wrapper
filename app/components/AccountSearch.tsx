@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { defaultFilter } from "cmdk";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
+import { defaultFilter } from "cmdk";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Search01Icon } from "@hugeicons/core-free-icons";
 import {
@@ -13,6 +13,7 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
+  CommandShortcut,
 } from "@/components/ui/command";
 import { Button } from "@/components/ui/button";
 import { recordsQuery } from "@/hooks/use-wallet-data";
@@ -24,6 +25,10 @@ import { useDashboard } from "./DashboardProvider";
 function formatType(type: string) {
   return type.replace(/([A-Z])/g, " $1").trim();
 }
+
+// Each item's value is the account id (names can repeat), so match on the keywords only.
+const filterByKeywords = (_value: string, search: string, keywords?: string[]) =>
+  defaultFilter((keywords ?? []).join(" "), search);
 
 /** Sidebar button plus ⌘K / Ctrl+K palette for jumping to an account. */
 export function AccountSearch({ accounts }: { accounts: Account[] }) {
@@ -75,8 +80,8 @@ export function AccountSearch({ accounts }: { accounts: Account[] }) {
         onOpenChange={setOpen}
         title="Search accounts"
         description="Find an account by name or type"
-        // Match on name and type only: each item's value is its id, which shouldn't be searchable.
-        filter={(_value, search, keywords) => defaultFilter((keywords ?? []).join(" "), search)}
+        showCloseButton={false}
+        filter={filterByKeywords}
       >
         <CommandInput placeholder="Search accounts..." />
         <CommandList>
@@ -93,20 +98,14 @@ export function AccountSearch({ accounts }: { accounts: Account[] }) {
                     onSelect={goTo}
                     onPointerEnter={() => queryClient.prefetchInfiniteQuery(recordsQuery(session, a.id, period))}
                   >
-                    <div
-                      className="size-7 rounded-md flex items-center justify-center shrink-0"
-                      style={{ background: `${a.color ?? "var(--muted-foreground)"}22` }}
-                    >
-                      <HugeiconsIcon
-                        icon={getAccountIcon(a.accountType, a.name)}
-                        className="size-4 shrink-0"
-                        style={{ color: a.color ?? "currentColor" }}
-                      />
-                    </div>
+                    <HugeiconsIcon
+                      icon={getAccountIcon(a.accountType, a.name)}
+                      style={a.color ? { color: a.color } : undefined}
+                    />
                     <span className="truncate">{a.name}</span>
-                    <span className={`ml-auto text-xs tabular-nums ${bal < 0 ? "text-danger" : "text-muted-foreground"}`}>
+                    <CommandShortcut className={`tracking-normal tabular-nums ${bal < 0 ? "text-danger" : ""}`}>
                       {formatMoney(bal, a.balance.currencyCode)}
-                    </span>
+                    </CommandShortcut>
                   </CommandItem>
                 );
               })}

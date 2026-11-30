@@ -609,6 +609,15 @@ function buildRecordPatch(original: WalletRecord, next: {
 
 // ── Shared Form ───────────────────────────────────────────────────────────────
 
+function SuggestionsSpinner() {
+  return (
+    <div role="status" className="flex items-center gap-2 px-3 py-2.5 text-xs text-muted">
+      <HugeiconsIcon icon={Loading03Icon} className="size-3.5 animate-spin" />
+      Searching…
+    </div>
+  );
+}
+
 function RecordForm({
   mode,
   initialRecord,
@@ -700,7 +709,7 @@ function RecordForm({
   const { data: allAccounts = [] } = useQuery(accountsQuery(session));
   const activeAccountGroups = accountIdGroups(allAccounts.filter((a) => !a.archived).map((a) => a.id));
 
-  const { data: apiSuggestions = [] } = useQuery({
+  const { data: apiSuggestions = [], isFetching: noteSuggestionsFetching } = useQuery({
     queryKey: ["noteSuggestions", session, debouncedNote, activeAccountGroups],
     queryFn: async () => {
       const q = debouncedNote.trim();
@@ -720,13 +729,17 @@ function RecordForm({
     placeholderData: [] as WalletRecord[],
   });
 
-  const { data: apiPayerRecords = [] } = useQuery({
+  const { data: apiPayerRecords = [], isFetching: payerSuggestionsFetching } = useQuery({
     queryKey: ["payerSuggestions", session, debouncedPayer, activeAccountGroups],
     queryFn: () => searchRecords(activeAccountGroups, 20, { counterParty: debouncedPayer.trim() }),
     enabled: !!session && activeAccountGroups.length > 0 && debouncedPayer.trim().length >= MIN_SUGGESTION_QUERY_LENGTH,
     staleTime: 30_000,
     placeholderData: [] as WalletRecord[],
   });
+
+  // Searching covers the debounce wait too, so the spinner shows as soon as typing stops matching the results.
+  const noteSuggestionsLoading = note.trim().length >= MIN_SUGGESTION_QUERY_LENGTH && (note !== debouncedNote || noteSuggestionsFetching);
+  const payerSuggestionsLoading = payer.trim().length >= MIN_SUGGESTION_QUERY_LENGTH && (payer !== debouncedPayer || payerSuggestionsFetching);
 
   const apiPayerSuggestions = (() => {
     const seen = new Set<string>();
@@ -1052,12 +1065,14 @@ function RecordForm({
                 onBlur={handleNoteBlur}
                 aria-label="Note"
                 aria-autocomplete="list"
-                aria-expanded={showSuggestions && suggestions.length > 0}
+                aria-expanded={showSuggestions && (suggestions.length > 0 || noteSuggestionsLoading)}
+                aria-busy={noteSuggestionsLoading}
                 rows={3}
                 className="text-foreground placeholder:text-muted rounded-lg resize-none"
               />
-              {showSuggestions && suggestions.length > 0 && (
+              {showSuggestions && (suggestions.length > 0 || noteSuggestionsLoading) && (
                 <div onMouseDown={handleSuggestionMouseDown} className="absolute left-0 right-0 top-full mt-1 z-50 rounded-lg border-0 bg-card shadow-lg overflow-hidden">
+                  {noteSuggestionsLoading && <SuggestionsSpinner />}
                   {suggestions.map((r) => {
                     const positive = r.amount.value > 0;
                     return (
@@ -1098,11 +1113,13 @@ function RecordForm({
                 onBlur={handlePayerBlur}
                 aria-label="Payer"
                 aria-autocomplete="list"
-                aria-expanded={showPayerSuggestions && apiPayerSuggestions.length > 0}
+                aria-expanded={showPayerSuggestions && (apiPayerSuggestions.length > 0 || payerSuggestionsLoading)}
+                aria-busy={payerSuggestionsLoading}
                 className="text-foreground placeholder:text-muted rounded-lg"
               />
-              {showPayerSuggestions && apiPayerSuggestions.length > 0 && (
+              {showPayerSuggestions && (apiPayerSuggestions.length > 0 || payerSuggestionsLoading) && (
                 <div onMouseDown={handlePayerSuggestionMouseDown} className="absolute left-0 right-0 top-full mt-1 z-50 rounded-lg border-0 bg-card shadow-lg overflow-hidden">
+                  {payerSuggestionsLoading && <SuggestionsSpinner />}
                   {apiPayerSuggestions.map((name) => (
                     <button
                       key={name}

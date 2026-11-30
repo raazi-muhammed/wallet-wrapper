@@ -31,6 +31,7 @@ import type { Account } from "../actions";
 import { getAccountIcon } from "@/lib/utils";
 import { useDashboard } from "./DashboardProvider";
 import { SettingsPopover } from "./SettingsPopover";
+import { AccountSearch } from "./AccountSearch";
 import { ErrorBox } from "./EditControls";
 import { formatMoney } from "@/lib/format";
 
@@ -240,6 +241,7 @@ export function AccountSidebarList() {
       <div className="flex items-center justify-between pl-6 pr-4 pt-2 shrink-0">
         <span className="font-display text-xl font-bold text-sidebar-primary">Wallet</span>
         <div className="flex items-center">
+          {activeAccounts.length > 0 && <AccountSearch accounts={activeAccounts} />}
           <ManageDataButton />
           <SettingsPopover
             connected={!!session}

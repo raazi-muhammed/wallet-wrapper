@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { usePathname } from "next/navigation";
@@ -34,6 +34,8 @@ import { SettingsPopover } from "./SettingsPopover";
 import { AccountSearch } from "./AccountSearch";
 import { ErrorBox } from "./EditControls";
 import { formatMoney } from "@/lib/format";
+
+const NO_ACCOUNTS: Account[] = [];
 
 function SidebarSkeleton() {
   return (
@@ -81,6 +83,16 @@ function SidebarBody({ accounts, pathname }: { accounts: Account[]; pathname: st
   const queryClient = useQueryClient();
   // Start loading an account's records on hover, so they're usually ready by the time it's clicked.
   const prefetchRecords = (accountId?: string) => queryClient.prefetchInfiniteQuery(recordsQuery(session, accountId, period));
+  // The sidebar re-renders on every navigation (it reads the pathname); the grouping only changes with the accounts.
+  const groupedAccounts = useMemo(() => {
+    const byType = new Map<string, Account[]>();
+    for (const a of accounts) {
+      const type = a.accountType || "Other";
+      const group = byType.get(type);
+      if (group) group.push(a); else byType.set(type, [a]);
+    }
+    return [...byType].sort(([a], [b]) => a.localeCompare(b));
+  }, [accounts]);
 
   return (
     <>
@@ -116,14 +128,7 @@ function SidebarBody({ accounts, pathname }: { accounts: Account[]; pathname: st
           </SidebarGroupContent>
         </SidebarGroup>
 
-        {Array.from(
-          accounts.reduce((map, a) => {
-            const type = a.accountType || "Other";
-            if (!map.has(type)) map.set(type, []);
-            map.get(type)!.push(a);
-            return map;
-          }, new Map<string, typeof accounts>())
-        ).sort(([a], [b]) => a.localeCompare(b)).map(([type, accs]) => {
+        {groupedAccounts.map(([type, accs]) => {
           return (
             <SidebarGroup key={type} className="px-4 pt-0">
               <SidebarGroupLabel className="text-xs font-semibold tracking-widest text-sidebar-foreground/50 px-2">
@@ -207,10 +212,11 @@ export function AccountSidebarList() {
   const { session, maskedToken, tokenReady, period, setPeriod, handleSave, handleDisconnect } = useDashboard();
   const pathname = usePathname();
 
-  const { data: accounts = [], isLoading: accountsLoading, error: accountsError } = useQuery(accountsQuery(session));
+  const { data: accounts = NO_ACCOUNTS, isLoading: accountsLoading, error: accountsError } = useQuery(accountsQuery(session));
   const { data: stats = null } = useQuery(statsQuery(session));
 
-  const activeAccounts = accounts.filter((a) => !a.archived);
+  // Stable across navigations, so SidebarBody's grouping and the search palette don't redo their work.
+  const activeAccounts = useMemo(() => accounts.filter((a) => !a.archived), [accounts]);
   const initialLoading = !tokenReady || (!!session && accountsLoading && activeAccounts.length === 0);
 
   if (tokenReady && !session) return null;

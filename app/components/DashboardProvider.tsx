@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { connect, disconnect } from "@/app/actions";
@@ -107,6 +107,9 @@ export function DashboardProvider({
   // the cookie without updating state — re-rendering every consumer per drag
   // frame would make resizing janky.
   const [sidebarWidthPx] = useState(() => parseSidebarWidthPx(storedSidebarWidth));
+  // A drag reports a new width every frame; the cookie is written once it settles.
+  const sidebarCookieTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (sidebarCookieTimer.current) clearTimeout(sidebarCookieTimer.current); }, []);
 
   useEffect(() => {
     if (!hasLegacyToken) return;
@@ -184,7 +187,10 @@ export function DashboardProvider({
       sidebarWidthPx,
       setSidebarWidthPx(px: number) {
         const clamped = Math.round(Math.min(SIDEBAR_PX_MAX, Math.max(SIDEBAR_PX_MIN, px)));
-        document.cookie = `${SIDEBAR_WIDTH_COOKIE}=${clamped}; path=/; max-age=31536000; samesite=lax`;
+        if (sidebarCookieTimer.current) clearTimeout(sidebarCookieTimer.current);
+        sidebarCookieTimer.current = setTimeout(() => {
+          document.cookie = `${SIDEBAR_WIDTH_COOKIE}=${clamped}; path=/; max-age=31536000; samesite=lax`;
+        }, 200);
       },
     }),
     [session, maskedToken, tokenReady, period, sidebarWidthPx, queryClient, router, invalidate]

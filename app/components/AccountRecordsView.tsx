@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   Search01Icon,
+  CircleDashedIcon,
   Cancel01Icon,
   ArrowLeft01Icon,
   Tick02Icon,
@@ -65,6 +66,7 @@ const MIN_SEARCH_LENGTH = 2;
 // ── Records Table ─────────────────────────────────────────────────────────────
 
 type RecordsPage = { records: WalletRecord[]; nextOffset: number | null };
+type SearchResult = { records: WalletRecord[]; truncated: boolean };
 
 /** Applies `patch` to a record wherever it's cached: account lists and search results. */
 function updateCachedRecord(queryClient: ReturnType<typeof useQueryClient>, session: string, id: string, patch: Partial<WalletRecord>) {
@@ -72,7 +74,9 @@ function updateCachedRecord(queryClient: ReturnType<typeof useQueryClient>, sess
   queryClient.setQueriesData<InfiniteData<RecordsPage>>({ queryKey: ["records", session] }, (data) =>
     data && { ...data, pages: data.pages.map((p) => ({ ...p, records: p.records.map(update) })) }
   );
-  queryClient.setQueriesData<WalletRecord[]>({ queryKey: ["search", session] }, (data) => data?.map(update));
+  queryClient.setQueriesData<SearchResult>({ queryKey: ["search", session] }, (data) =>
+    data && { ...data, records: data.records.map(update) }
+  );
 }
 
 // The badge on a record's icon doubles as a quick status picker.
@@ -273,13 +277,15 @@ function DayHeader({ item }: { item: Extract<ListItem, { kind: "day" }> }) {
 // Memoized: the records view re-renders on every search keystroke. Only the
 // rows in (and just beyond) the viewport are rendered, so long periods and
 // "Load more" don't grow the DOM without bound.
-const RecordsTable = memo(function RecordsTable({ records, accounts, onEdit, selectedIds, onToggleSelect }: {
+const RecordsTable = memo(function RecordsTable({ records, accounts, onEdit, selectedIds, onToggleSelect, searchTerm }: {
   records: WalletRecord[];
   accounts: Account[];
   onEdit?: (r: WalletRecord) => void;
   /** Set while selecting records for a bulk action; rows then toggle selection instead of opening. */
   selectedIds?: Set<string>;
   onToggleSelect?: (r: WalletRecord) => void;
+  /** Set while showing search results, so the empty state can tell "no matches" from "no records". */
+  searchTerm?: string;
 }) {
   const [list, setList] = useState<HTMLDivElement | null>(null);
   const scrollEl = useMemo(() => findScrollParent(list), [list]);
@@ -300,7 +306,15 @@ const RecordsTable = memo(function RecordsTable({ records, accounts, onEdit, sel
   });
 
   if (records.length === 0) {
-    return <p className="text-center py-12 text-muted text-sm">No records found.</p>;
+    return (
+      <div className="flex flex-col items-center gap-2 py-16 text-center">
+        <HugeiconsIcon icon={searchTerm ? Search01Icon : CircleDashedIcon} className="size-6 text-muted" />
+        <p className="text-sm font-medium text-foreground">{searchTerm ? "No matches found" : "No records yet"}</p>
+        <p className="text-xs text-muted">
+          {searchTerm ? `Nothing matches "${searchTerm}". Try a different note or payer.` : "Records you add will show up here."}
+        </p>
+      </div>
+    );
   }
 
   const selecting = !!selectedIds;
@@ -427,7 +441,7 @@ export function AccountRecordsView({ accountId }: { accountId?: string }) {
   const searchQuery = debouncedSearch.trim();
   const isSearching = searchQuery.length >= MIN_SEARCH_LENGTH;
 
-  const { data: searchResults = NO_RECORDS, isLoading: searchInitialLoading, isFetching: searchFetching } = useQuery({
+  const { data: searchData, isLoading: searchInitialLoading, isFetching: searchFetching } = useQuery({
     queryKey: queryKeys.search(session, searchQuery),
     queryFn: async () => {
       // The API filters one field at a time, so notes and payees are searched separately and merged.
@@ -440,13 +454,17 @@ export function AccountRecordsView({ accountId }: { accountId?: string }) {
       for (const r of [...noteRes.records, ...cpRes.records]) {
         if (!seen.has(r.id)) { seen.add(r.id); merged.push(r); }
       }
-      return merged;
+      // Each field is capped at 200 matches; a next page on either means the count isn't exhaustive.
+      const result: SearchResult = { records: merged, truncated: !!noteRes.nextOffset || !!cpRes.nextOffset };
+      return result;
     },
     enabled: !!session && isSearching,
     staleTime: 30_000,
     // Keep the previous query's results on screen while the next one loads.
     placeholderData: keepPreviousData,
   });
+  const searchResults = searchData?.records ?? NO_RECORDS;
+  const searchTruncated = searchData?.truncated ?? false;
 
   // ── Derived state ────────────────────────────────────────────────────────────
 
@@ -526,7 +544,9 @@ export function AccountRecordsView({ accountId }: { accountId?: string }) {
           </h2>
           {isSearching && (
             <p className="text-xs text-muted mt-0.5">
-              {searchFetching ? "Searching…" : `${displayedRecords.length} result${displayedRecords.length !== 1 ? "s" : ""} for "${searchQuery}"`}
+              {searchFetching
+                ? "Searching…"
+                : `${displayedRecords.length}${searchTruncated ? "+" : ""} result${displayedRecords.length !== 1 ? "s" : ""} for "${searchQuery}"${searchTruncated ? ". Narrow your search to see more" : ""}`}
             </p>
           )}
         </div>
@@ -556,7 +576,7 @@ export function AccountRecordsView({ accountId }: { accountId?: string }) {
           className="w-full pl-9 pr-8 py-2 text-sm rounded-xl text-foreground placeholder:text-muted focus:outline-none focus:bg-default-hover transition-colors"
         />
         {searchInput && (
-          <button onClick={() => setSearchInput("")} className="absolute right-3 text-muted hover:text-foreground">
+          <button onClick={() => setSearchInput("")} aria-label="Clear search" className="absolute right-3 text-muted hover:text-foreground">
             <HugeiconsIcon icon={Cancel01Icon} className="size-3.5" />
           </button>
         )}
@@ -571,6 +591,7 @@ export function AccountRecordsView({ accountId }: { accountId?: string }) {
           onEdit={setViewingRecord}
           selectedIds={selectedIds ?? undefined}
           onToggleSelect={toggleSelected}
+          searchTerm={isSearching ? searchQuery : undefined}
         />
       )}
 

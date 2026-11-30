@@ -10,6 +10,7 @@ import { getAccountIcon } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TokenConnectForm } from "./TokenConnectForm";
 import { useDashboard } from "./DashboardProvider";
+import { ErrorBox } from "./EditControls";
 import { formatMoney } from "@/lib/format";
 
 function CreditUsageBar({ pct }: { pct: number }) {
@@ -145,7 +146,7 @@ function InsightsView({ accounts }: { accounts: Account[] }) {
 export function InsightsPageView() {
   const { session, tokenReady, handleSave } = useDashboard();
 
-  const { data: accounts = [], isLoading: accountsLoading } = useQuery(accountsQuery(session));
+  const { data: accounts = [], isLoading: accountsLoading, error: accountsError } = useQuery(accountsQuery(session));
 
   const activeAccounts = accounts.filter((a) => !a.archived);
   const initialLoading = !tokenReady || (!!session && accountsLoading && activeAccounts.length === 0);
@@ -162,6 +163,14 @@ export function InsightsPageView() {
           <Skeleton className="h-24 w-full rounded-xl" />
           <Skeleton className="h-24 w-full rounded-xl" />
         </div>
+      </div>
+    );
+  }
+
+  if (accountsError && activeAccounts.length === 0) {
+    return (
+      <div className="px-6 py-6">
+        <ErrorBox error={accountsError} />
       </div>
     );
   }

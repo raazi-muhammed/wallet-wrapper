@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { defaultFilter } from "cmdk";
@@ -48,14 +48,18 @@ export function AccountSearch({ accounts }: { accounts: Account[] }) {
     return () => document.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  const groups = Array.from(
-    accounts.reduce((map, a) => {
-      const type = a.accountType || "Other";
-      if (!map.has(type)) map.set(type, []);
-      map.get(type)!.push(a);
-      return map;
-    }, new Map<string, Account[]>())
-  ).sort(([a], [b]) => a.localeCompare(b));
+  const groups = useMemo(
+    () =>
+      Array.from(
+        accounts.reduce((map, a) => {
+          const type = a.accountType || "Other";
+          if (!map.has(type)) map.set(type, []);
+          map.get(type)!.push(a);
+          return map;
+        }, new Map<string, Account[]>())
+      ).sort(([a], [b]) => a.localeCompare(b)),
+    [accounts]
+  );
 
   const goTo = (id: string) => {
     setOpen(false);

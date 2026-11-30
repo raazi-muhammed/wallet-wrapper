@@ -164,6 +164,10 @@ export function RecordDetailModal({ record, accounts, isOpen, onClose, onDuplica
           {positive ? "+" : ""}{formatMoney(record.amount.value, record.amount.currencyCode)}
         </p>
 
+        <DetailRow label="Type">
+          <span className="text-sm">{typeLabel}</span>
+        </DetailRow>
+
         <DetailRow label="Category">
           <div className="flex items-center gap-2">
             <div className="size-5 rounded-full bg-muted flex items-center justify-center shrink-0">
@@ -750,10 +754,6 @@ function RecordForm({
     }
     return names.slice(0, 8);
   })();
-
-  useEffect(() => {
-    if (defaultAccountId && accounts.length > 0 && !accountId) setAccountId(accounts[0].id);
-  }, [accounts, accountId, defaultAccountId]);
 
   const filteredCategories = categories.filter((c) => {
     if (recordType === "transfer") return true;

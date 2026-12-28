@@ -41,49 +41,53 @@ export async function fetchApiStats(token: string) {
   return createWalletClient(token).getStats();
 }
 
+/** Follows `nextOffset` until every page is loaded. */
+async function fetchAllPages<T>(fetchPage: (page: { limit: number; offset: number }) => Promise<{ items: T[]; nextOffset?: number }>) {
+  const all: T[] = [];
+  let offset = 0;
+  while (true) {
+    const { items, nextOffset } = await fetchPage({ limit: 200, offset });
+    all.push(...items);
+    if (!nextOffset || items.length === 0) return all;
+    offset = nextOffset;
+  }
+}
+
 export async function fetchCategories(token: string) {
-  const { categories } = await createWalletClient(token).getCategories({ limit: 200 });
-  return categories;
+  const client = createWalletClient(token);
+  return fetchAllPages(async (page) => {
+    const { categories, nextOffset } = await client.getCategories(page);
+    return { items: categories, nextOffset };
+  });
 }
 
 export async function fetchLabels(token: string) {
-  const { labels } = await createWalletClient(token).getLabels({ limit: 200 });
-  return labels;
+  const client = createWalletClient(token);
+  return fetchAllPages(async (page) => {
+    const { labels, nextOffset } = await client.getLabels(page);
+    return { items: labels, nextOffset };
+  });
 }
 
+/** Every budget, with what has been spent in its current period. */
 export async function fetchBudgets(token: string) {
-  const { budgets } = await createWalletClient(token).getBudgets({ limit: 200 });
-  return budgets;
+  const client = createWalletClient(token);
+  return fetchAllPages(async (page) => {
+    const { budgets, nextOffset } = await client.getBudgets({ ...page, spending: "current" });
+    return { items: budgets, nextOffset };
+  });
 }
 
 export async function fetchStandingOrders(token: string) {
   const client = createWalletClient(token);
-  const all: Awaited<ReturnType<typeof client.getStandingOrders>>["standingOrders"] = [];
-  let offset = 0;
-  while (true) {
-    const { standingOrders, nextOffset } = await client.getStandingOrders({ limit: 200, offset });
-    all.push(...standingOrders);
-    if (!nextOffset || standingOrders.length === 0) break;
-    offset = nextOffset;
-  }
-  return all;
+  return fetchAllPages(async (page) => {
+    const { standingOrders, nextOffset } = await client.getStandingOrders(page);
+    return { items: standingOrders, nextOffset };
+  });
 }
 
 /** Occurrences of every standing order whose original date is on or after `from` (ISO date), excluding dismissed ones. */
 export async function fetchStandingOrderItems(token: string, from: string) {
   const client = createWalletClient(token);
-  const all: Awaited<ReturnType<typeof client.getStandingOrderItems>>["items"] = [];
-  let offset = 0;
-  while (true) {
-    const { items, nextOffset } = await client.getStandingOrderItems({
-      limit: 200,
-      offset,
-      dismissed: false,
-      originalDate: `gte.${from}`,
-    });
-    all.push(...items);
-    if (!nextOffset || items.length === 0) break;
-    offset = nextOffset;
-  }
-  return all;
+  return fetchAllPages((page) => client.getStandingOrderItems({ ...page, dismissed: false, originalDate: `gte.${from}` }));
 }

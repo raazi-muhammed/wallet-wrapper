@@ -34,3 +34,10 @@ export function formatMoneyWhole(amount: number | null | undefined, currency: st
   if (amount == null) return "—";
   return moneyFormatter(currency, "whole")?.format(amount) ?? `${currency} ${amount}`;
 }
+
+/** Sums amounts per currency, in the order each currency first appears. */
+export function sumByCurrency(entries: { amount: number; currencyCode: string }[]) {
+  const totals = new Map<string, number>();
+  for (const e of entries) totals.set(e.currencyCode, (totals.get(e.currencyCode) ?? 0) + e.amount);
+  return [...totals].map(([currencyCode, amount]) => ({ currencyCode, amount }));
+}

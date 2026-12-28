@@ -4,13 +4,11 @@ import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { keepPreviousData, useQuery, useInfiniteQuery, useMutation, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useRouter } from "next/navigation";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   Search01Icon,
   CircleDashedIcon,
   Cancel01Icon,
-  ArrowLeft01Icon,
   Tick02Icon,
   PencilEdit02Icon,
   CheckListIcon,
@@ -21,14 +19,15 @@ import { accountsQuery, recordsQuery, type Period } from "@/hooks/use-wallet-dat
 import { useIdlePreload } from "@/hooks/use-idle-preload";
 import type { Account, WalletRecord } from "../actions";
 import { ICON_BG_COLORS, getCategoryIcon, getAccountIcon, hashStr } from "@/lib/utils";
-import { formatMoney } from "@/lib/format";
+import { formatMoney, sumByCurrency } from "@/lib/format";
 import { queryKeys } from "@/lib/query-keys";
-import { RECORD_STATES } from "@/lib/records";
-import { ErrorBox, LabelChip, unwrap } from "./EditControls";
+import { RECORD_STATES, localDay } from "@/lib/records";
+import { ErrorBox, LabelChip, NoAccounts, unwrap } from "./EditControls";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { BackButton } from "./BackButton";
 import { TokenConnectForm } from "./TokenConnectForm";
 import { useDashboard, useDashboardSearch } from "./DashboardProvider";
 
@@ -110,7 +109,7 @@ function StatusBadge({ record }: { record: WalletRecord }) {
           disabled={locked}
           title={locked ? "Status of paired transfers can't be changed" : `Status: ${state ?? "unknown"}`}
           aria-label="Change status"
-          className={`absolute -bottom-0.5 -right-0.5 size-3.5 rounded-full flex items-center justify-center ${badgeClass} ${locked ? "" : "hover:scale-125 transition-transform"}`}
+          className={`touch-target absolute -bottom-0.5 -right-0.5 size-3.5 rounded-full flex items-center justify-center ${badgeClass} ${locked ? "" : "hover:scale-125 transition-transform"}`}
         >
           {(state === "cleared" || state === "reconciled") && (
             <svg viewBox="0 0 10 10" className="size-2 text-white" fill="none" stroke="currentColor" strokeWidth={2}>
@@ -140,13 +139,13 @@ function StatusBadge({ record }: { record: WalletRecord }) {
 
 // The table is one flat list of day headers and record rows, so it can be virtualized.
 type ListItem =
-  | { kind: "day"; date: string; total: number; currency: string | undefined; firstDay: boolean }
+  | { kind: "day"; date: string; totals: ReturnType<typeof sumByCurrency>; firstDay: boolean }
   | { kind: "record"; record: WalletRecord; isFirst: boolean; isLast: boolean; striped: boolean };
 
 function toListItems(records: WalletRecord[]): ListItem[] {
   const days = new Map<string, WalletRecord[]>();
   for (const r of records) {
-    const key = r.recordDate.slice(0, 10);
+    const key = localDay(r.recordDate);
     const day = days.get(key);
     if (day) day.push(r);
     else days.set(key, [r]);
@@ -157,8 +156,7 @@ function toListItems(records: WalletRecord[]): ListItem[] {
     items.push({
       kind: "day",
       date,
-      total: dayRecords.reduce((sum, r) => sum + r.amount.value, 0),
-      currency: dayRecords[0]?.amount.currencyCode,
+      totals: sumByCurrency(dayRecords.map((r) => ({ amount: r.amount.value, currencyCode: r.amount.currencyCode }))),
       firstDay: items.length === 0,
     });
     dayRecords.forEach((record, i) => {
@@ -212,7 +210,7 @@ const RecordRow = memo(function RecordRow({ item, account, selecting, isSelected
     <div
       data-record-id={r.id}
       onClick={() => (selecting ? onToggleSelect?.(r) : onEdit?.(r))}
-      className={`flex items-center gap-3 px-4 py-3 cursor-pointer hover:bg-white/5 transition-colors ${isSelected ? "bg-accent/10" : striped ? "bg-card-2" : "bg-card"} ${isFirst ? "rounded-t-xl" : ""} ${isLast ? "rounded-b-xl" : ""}`}
+      className={`flex items-center gap-3 px-4 py-3 cursor-pointer hover:bg-default transition-colors ${isSelected ? "bg-accent/10" : striped ? "bg-card-2" : "bg-card"} ${isFirst ? "rounded-t-xl" : ""} ${isLast ? "rounded-b-xl" : ""}`}
     >
       {selecting && (
         <input
@@ -231,20 +229,20 @@ const RecordRow = memo(function RecordRow({ item, account, selecting, isSelected
         {!selecting && <StatusBadge record={r} />}
       </div>
 
-      <div className="min-w-0 flex-1 sm:w-40 sm:flex-none">
+      <div className="min-w-0 flex-1 @3xl:w-40 @3xl:flex-none">
         <p className="text-sm font-medium text-foreground truncate">{r.category?.name ?? "—"}</p>
-        <p className="text-xs text-muted truncate sm:hidden">
+        <p className="text-xs text-muted truncate @xl:hidden">
           {r.accountName}{r.counterParty ? ` · ${r.counterParty}` : ""}
         </p>
-        {r.counterParty && <p className="hidden sm:block text-xs text-muted truncate">{r.counterParty}</p>}
+        {r.counterParty && <p className="hidden @xl:block text-xs text-muted truncate">{r.counterParty}</p>}
       </div>
 
-      <div className="hidden sm:flex items-center gap-1.5 min-w-0 w-36 shrink-0">
+      <div className="hidden @xl:flex items-center gap-1.5 min-w-0 w-36 shrink-0">
         <HugeiconsIcon icon={accountIcon} className="size-3.5 shrink-0" style={{ color: accountColor }} />
         <span className="text-sm text-muted truncate">{r.accountName}</span>
       </div>
 
-      <div className="hidden md:flex flex-1 min-w-0 items-center gap-2">
+      <div className="hidden @3xl:flex flex-1 min-w-0 items-center gap-2">
         <span className="text-sm text-muted truncate">{r.note ?? ""}</span>
         {r.labels.slice(0, 2).map((l) => <LabelChip key={l.id} label={l} />)}
         {r.labels.length > 2 && <span className="text-xs text-muted shrink-0">+{r.labels.length - 2}</span>}
@@ -264,10 +262,10 @@ function DayHeader({ item }: { item: Extract<ListItem, { kind: "day" }> }) {
   return (
     // The top padding stands in for the gap between days.
     <div className={item.firstDay ? "" : "pt-3"}>
-      <div className="flex items-center justify-between px-4 py-2 bg-background">
-        <span className="text-xs font-semibold text-muted">{longDateFormat.format(new Date(item.date + "T00:00:00"))}</span>
-        <span className="text-xs font-mono font-semibold text-muted">
-          {item.total >= 0 ? "+" : ""}{formatMoney(item.total, item.currency)}
+      <div className="flex items-center justify-between gap-3 px-4 py-2 bg-background">
+        <span className="shrink-0 text-xs font-semibold text-muted">{longDateFormat.format(new Date(item.date + "T00:00:00"))}</span>
+        <span className="min-w-0 text-right text-xs font-mono font-semibold text-muted">
+          {item.totals.map((t) => `${t.amount >= 0 ? "+" : ""}${formatMoney(t.amount, t.currencyCode)}`).join(" · ")}
         </span>
       </div>
     </div>
@@ -368,14 +366,14 @@ function RecordsSkeleton({ counts = [4, 3] }: { counts?: number[] }) {
             return (
               <div key={i} className={`flex items-center gap-3 px-4 py-3 ${rowIndex % 2 === 1 ? "bg-card-2" : "bg-card"} ${isFirst ? "rounded-t-xl" : ""} ${isLast ? "rounded-b-xl" : ""}`}>
                 <Skeleton className="size-9 rounded-full shrink-0" />
-                <div className="w-40 shrink-0 space-y-1.5">
+                <div className="min-w-0 flex-1 @3xl:w-40 @3xl:flex-none space-y-1.5">
                   <Skeleton className="h-3.5 w-3/4" />
                   <Skeleton className="h-3 w-1/2" />
                 </div>
-                <div className="w-36 shrink-0">
+                <div className="hidden @xl:block w-36 shrink-0">
                   <Skeleton className="h-3.5 w-4/5" />
                 </div>
-                <div className="flex-1">
+                <div className="hidden @3xl:block flex-1">
                   <Skeleton className="h-3.5 w-2/3" />
                 </div>
                 <div className="shrink-0 space-y-1.5 text-right">
@@ -406,7 +404,6 @@ function sortByDateDesc(records: WalletRecord[]) {
 }
 
 export function AccountRecordsView({ accountId }: { accountId?: string }) {
-  const router = useRouter();
   const { session, tokenReady, period, handleSave, invalidateRecords } = useDashboard();
   const { searchInput, setSearchInput, debouncedSearch } = useDashboardSearch();
   // `viewingRecord` drives the read-only detail modal; `editingRecord` the edit form opened from it.
@@ -434,20 +431,22 @@ export function AccountRecordsView({ accountId }: { accountId?: string }) {
     isLoading: recordsInitialLoading,
     error: recordsError,
     isFetchingNextPage,
+    isFetchNextPageError,
     fetchNextPage,
     hasNextPage,
+    refetch: refetchRecords,
   } = useInfiniteQuery(recordsQuery(session, accountId, period));
 
   const searchQuery = debouncedSearch.trim();
   const isSearching = searchQuery.length >= MIN_SEARCH_LENGTH;
 
-  const { data: searchData, isLoading: searchInitialLoading, isFetching: searchFetching } = useQuery({
-    queryKey: queryKeys.search(session, searchQuery),
+  const { data: searchData, isLoading: searchInitialLoading, isFetching: searchFetching, error: searchError, refetch: refetchSearch } = useQuery({
+    queryKey: queryKeys.search(session, searchQuery, accountId),
     queryFn: async () => {
       // The API filters one field at a time, so notes and payees are searched separately and merged.
       const [noteRes, cpRes] = await Promise.all([
-        fetchRecords({ from: "2000-01-01", limit: 200, note: searchQuery }),
-        fetchRecords({ from: "2000-01-01", limit: 200, counterParty: searchQuery }),
+        fetchRecords({ from: "2000-01-01", limit: 200, accountId, note: searchQuery }),
+        fetchRecords({ from: "2000-01-01", limit: 200, accountId, counterParty: searchQuery }),
       ]);
       const seen = new Set<string>();
       const merged: WalletRecord[] = [];
@@ -486,13 +485,21 @@ export function AccountRecordsView({ accountId }: { accountId?: string }) {
   // background refetches (after an edit, on window focus) keep the list up.
   const showRecordsSkeleton = isSearching ? searchInitialLoading : recordsInitialLoading;
 
+  const listError = isSearching ? searchError : recordsError;
+  const retryList = () => {
+    // A failed "Load more" keeps the pages already loaded, so only that page is retried.
+    if (isSearching) void refetchSearch();
+    else if (isFetchNextPageError) void fetchNextPage();
+    else void refetchRecords();
+  };
+
   if (tokenReady && !session) {
     return <TokenConnectForm onSave={handleSave} />;
   }
 
   if (initialLoading) {
     return (
-      <div className="px-6 py-6 space-y-4">
+      <div className="px-4 sm:px-6 py-6 space-y-4">
         <div className="flex items-center justify-between gap-4">
           <div className="space-y-1.5">
             <Skeleton className="h-5 w-36" />
@@ -511,32 +518,27 @@ export function AccountRecordsView({ accountId }: { accountId?: string }) {
   if (!(activeAccounts.length > 0 || records.length > 0)) {
     // A failed load would otherwise leave the page blank.
     const error = accountsError ?? recordsError;
-    return error ? (
-      <div className="px-6 py-6">
-        <ErrorBox error={error} />
+    return (
+      <div className="px-4 sm:px-6 py-6 space-y-4">
+        <BackButton />
+        {error ? <ErrorBox error={error} /> : <NoAccounts allArchived={accounts.length > 0} />}
       </div>
-    ) : null;
+    );
   }
 
   return (
     <div className="px-4 sm:px-6 py-6 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+        <div className="min-w-0 max-w-full">
           <h2 className="flex items-center gap-2 font-display text-xl font-semibold text-foreground">
-            <button
-              onClick={() => router.push("/")}
-              aria-label="Back"
-              className="md:hidden flex items-center justify-center size-6 -ml-1.5 rounded-full text-muted hover:text-foreground hover:bg-default transition-colors shrink-0"
-            >
-              <HugeiconsIcon icon={ArrowLeft01Icon} className="size-4" />
-            </button>
-            {selectedAccountName}
+            <BackButton />
+            <span className="truncate">{selectedAccountName}</span>
             {currentAccount && (
               <button
                 onClick={() => setEditingAccount(true)}
                 aria-label="Edit account"
                 title="Edit account"
-                className="flex items-center justify-center size-6 rounded-full text-muted hover:text-foreground hover:bg-default transition-colors shrink-0"
+                className="touch-target relative flex items-center justify-center size-6 rounded-full text-muted hover:text-foreground hover:bg-default transition-colors shrink-0"
               >
                 <HugeiconsIcon icon={PencilEdit02Icon} className="size-3.5" />
               </button>
@@ -546,7 +548,7 @@ export function AccountRecordsView({ accountId }: { accountId?: string }) {
             <p className="text-xs text-muted mt-0.5">
               {searchFetching
                 ? "Searching…"
-                : `${displayedRecords.length}${searchTruncated ? "+" : ""} result${displayedRecords.length !== 1 ? "s" : ""} for "${searchQuery}"${searchTruncated ? ". Narrow your search to see more" : ""}`}
+                : searchError ? "Search failed" : `${displayedRecords.length}${searchTruncated ? "+" : ""} result${displayedRecords.length !== 1 ? "s" : ""} for "${searchQuery}"${searchTruncated ? ". Narrow your search to see more" : ""}`}
             </p>
           )}
         </div>
@@ -570,13 +572,13 @@ export function AccountRecordsView({ accountId }: { accountId?: string }) {
         <HugeiconsIcon icon={Search01Icon} className="absolute left-3 size-3.5 text-muted pointer-events-none" />
         <Input
           type="text"
-          placeholder="Search by note or payee…"
+          placeholder={currentAccount ? `Search ${currentAccount.name} by note or payee…` : "Search by note or payee…"}
           value={searchInput}
           onChange={(e) => setSearchInput(e.target.value)}
           className="w-full pl-9 pr-8 py-2 text-sm rounded-xl text-foreground placeholder:text-muted focus:outline-none focus:bg-default-hover transition-colors"
         />
         {searchInput && (
-          <button onClick={() => setSearchInput("")} aria-label="Clear search" className="absolute right-3 text-muted hover:text-foreground">
+          <button onClick={() => setSearchInput("")} aria-label="Clear search" className="touch-target absolute right-3 text-muted hover:text-foreground">
             <HugeiconsIcon icon={Cancel01Icon} className="size-3.5" />
           </button>
         )}
@@ -584,6 +586,8 @@ export function AccountRecordsView({ accountId }: { accountId?: string }) {
 
       {showRecordsSkeleton ? (
         <RecordsSkeleton />
+      ) : listError && displayedRecords.length === 0 ? (
+        <ErrorBox error={listError} onRetry={retryList} />
       ) : (
         <RecordsTable
           records={displayedRecords}
@@ -594,6 +598,9 @@ export function AccountRecordsView({ accountId }: { accountId?: string }) {
           searchTerm={isSearching ? searchQuery : undefined}
         />
       )}
+
+      {/* The list on screen is still useful, but it's incomplete or out of date. */}
+      {!showRecordsSkeleton && listError && displayedRecords.length > 0 && <ErrorBox error={listError} onRetry={retryList} />}
 
       {selectedIds && (
         <BulkActionBar
@@ -671,7 +678,7 @@ export function AccountRecordsView({ accountId }: { accountId?: string }) {
           accounts={activeAccounts}
           isOpen={!!duplicatingRecord}
           onClose={() => setDuplicatingRecord(null)}
-          onSuccess={() => { setDuplicatingRecord(null); invalidateRecords(); }}
+          onSuccess={invalidateRecords}
           onOpenRecord={(rec) => { setDuplicatingRecord(null); setViewingRecord(rec); }}
         />
       )}

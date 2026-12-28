@@ -9,7 +9,7 @@ export const queryKeys = {
   labels: (session: string) => ["labels", session] as const,
   budgets: (session: string) => ["budgets", session] as const,
   records: (session: string, accountId: string | undefined, period: string) => ["records", session, accountId, period] as const,
-  search: (session: string, query: string) => ["search", session, query] as const,
+  search: (session: string, query: string, accountId: string | undefined) => ["search", session, query, accountId] as const,
   standingOrders: (session: string) => ["standingOrders", session] as const,
   standingOrderItems: (session: string, from: string) => ["standingOrderItems", session, from] as const,
 };

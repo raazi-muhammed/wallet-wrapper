@@ -79,7 +79,12 @@ export interface WalletRecord {
   labels: LabelRef[];
   place?: { name?: string; address?: string; latitude?: number; longitude?: number };
   /** Null for regular records; "paired" transfers have a linked mirror record on another account. */
-  transfer: { paired: boolean; mirrorId?: string } | null;
+  transfer: {
+    paired: boolean;
+    mirrorId?: string;
+    mirrorAccountId?: string;
+    mirrorAmount?: { value: number; currencyCode: string };
+  } | null;
 }
 
 export interface Category {
@@ -114,6 +119,16 @@ export interface Budget {
   accountIds: string[];
   categoryIds: string[];
   labelIds: string[];
+  /** The current period's figures. Missing when the budget has no period running. */
+  spending?: {
+    spent: number | null;
+    /** The limit in force this period, including any override. */
+    effectiveLimit: number | null;
+    periodStart?: string;
+    periodEnd?: string;
+    incomplete: boolean;
+    error?: string;
+  };
 }
 
 /** A recurring (planned) payment. */
@@ -207,7 +222,14 @@ function mapRecord(r: RawRecord): WalletRecord {
     labels: (r.labels ?? []).map((l) => ({ id: l.id!, name: l.name!, color: l.color })),
     place: r.place ?? undefined,
     transfer: r.transfer
-      ? { paired: !!r.transfer.mirrorRecord || r.transfer.type === "paired", mirrorId: r.transfer.mirrorRecord?.id }
+      ? {
+          paired: !!r.transfer.mirrorRecord || r.transfer.type === "paired",
+          mirrorId: r.transfer.mirrorRecord?.id,
+          mirrorAccountId: r.transfer.mirrorRecord?.accountId,
+          mirrorAmount: r.transfer.mirrorRecord?.amount?.value != null && r.transfer.mirrorRecord.amount.currencyCode
+            ? { value: r.transfer.mirrorRecord.amount.value, currencyCode: r.transfer.mirrorRecord.amount.currencyCode }
+            : undefined,
+        }
       : null,
   };
 }
@@ -237,6 +259,7 @@ function mapLabel(l: RawLabel): Label {
 }
 
 function mapBudget(b: RawBudget): Budget {
+  const current = b.spending?.current;
   return {
     id: b.id!,
     name: b.name!,
@@ -249,6 +272,16 @@ function mapBudget(b: RawBudget): Budget {
     accountIds: b.accountIds ?? [],
     categoryIds: b.categoryIds ?? [],
     labelIds: b.labelIds ?? [],
+    spending: current
+      ? {
+          spent: current.spent ?? null,
+          effectiveLimit: current.effectiveLimit ?? null,
+          periodStart: current.periodStart ?? undefined,
+          periodEnd: current.periodEnd ?? undefined,
+          incomplete: current.incomplete ?? false,
+          error: current.error,
+        }
+      : undefined,
   };
 }
 
@@ -319,10 +352,14 @@ export function chunk<T>(items: T[], size = 10): T[][] {
 
 const BASE = "https://rest.budgetbakers.com/wallet/v1/api";
 
+/** A stalled read fails after this long, so pages show an error and a retry instead of loading forever. */
+const READ_TIMEOUT = 20_000;
+
 export function createWalletClient(token: string) {
   const http = axios.create({
     baseURL: BASE,
     headers: { Authorization: `Bearer ${token}` },
+    timeout: READ_TIMEOUT,
   });
 
   async function write<T extends BatchBody>(method: "post" | "patch" | "delete", url: string, body: unknown, params?: object) {
@@ -331,6 +368,8 @@ export function createWalletClient(token: string) {
       url,
       data: body,
       params,
+      // A write that timed out may still have been saved, so it's never cut short.
+      timeout: 0,
       validateStatus: (s) => s < 500,
     });
     if (status >= 400 && !data.results) throw new Error(data.message ?? `Request failed with status ${status}`);
@@ -355,19 +394,19 @@ export function createWalletClient(token: string) {
       };
     },
 
-    async getCategories(params?: GetCategoriesParams): Promise<{ categories: Category[] }> {
-      const { data } = await http.get<{ categories?: RawCategory[] }>("/categories", { params });
-      return { categories: (data.categories ?? []).map(mapCategory) };
+    async getCategories(params?: GetCategoriesParams): Promise<{ categories: Category[]; nextOffset?: number }> {
+      const { data } = await http.get<{ categories?: RawCategory[]; nextOffset?: number }>("/categories", { params });
+      return { categories: (data.categories ?? []).map(mapCategory), nextOffset: data.nextOffset };
     },
 
-    async getLabels(params?: GetLabelsParams): Promise<{ labels: Label[] }> {
-      const { data } = await http.get<{ labels?: RawLabel[] }>("/labels", { params });
-      return { labels: (data.labels ?? []).map(mapLabel) };
+    async getLabels(params?: GetLabelsParams): Promise<{ labels: Label[]; nextOffset?: number }> {
+      const { data } = await http.get<{ labels?: RawLabel[]; nextOffset?: number }>("/labels", { params });
+      return { labels: (data.labels ?? []).map(mapLabel), nextOffset: data.nextOffset };
     },
 
-    async getBudgets(params?: GetBudgetsParams): Promise<{ budgets: Budget[] }> {
-      const { data } = await http.get<{ budgets?: RawBudget[] }>("/budgets", { params });
-      return { budgets: (data.budgets ?? []).map(mapBudget) };
+    async getBudgets(params?: GetBudgetsParams): Promise<{ budgets: Budget[]; nextOffset?: number }> {
+      const { data } = await http.get<{ budgets?: RawBudget[]; nextOffset?: number }>("/budgets", { params });
+      return { budgets: (data.budgets ?? []).map(mapBudget), nextOffset: data.nextOffset };
     },
 
     async getStandingOrders(params?: GetStandingOrdersParams): Promise<{ standingOrders: StandingOrder[]; nextOffset?: number }> {

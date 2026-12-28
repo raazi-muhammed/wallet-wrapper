@@ -38,7 +38,7 @@ type DashboardContextValue = {
   handleSave: (t: string) => Promise<void>;
   handleDisconnect: () => void;
   invalidateAll: () => void;
-  /** Refreshes what a record change can affect: record lists, search, balances and planned payment status. */
+  /** Refreshes what a record change can affect: record lists, search, balances, budget spending and planned payment status. */
   invalidateRecords: () => void;
   invalidateBudgets: () => void;
   sidebarWidthPx: number;
@@ -182,7 +182,7 @@ export function DashboardProvider({
         });
       },
       invalidateAll: () => invalidate(...ALL_RESOURCES),
-      invalidateRecords: () => invalidate("records", "accounts", "search", "standingOrderItems"),
+      invalidateRecords: () => invalidate("records", "accounts", "search", "budgets", "standingOrderItems"),
       invalidateBudgets: () => invalidate("budgets"),
       sidebarWidthPx,
       setSidebarWidthPx(px: number) {

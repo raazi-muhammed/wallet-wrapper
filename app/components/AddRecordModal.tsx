@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef, type ReactNode } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ArrowLeft01Icon, ArrowRight01Icon, Loading03Icon } from "@hugeicons/core-free-icons";
 import { Button } from "@/components/ui/button";
@@ -31,7 +31,7 @@ import { evaluateExpression } from "@/lib/calc";
 import { accountsQuery, useCategories, useLabels, useCreateLabel } from "@/hooks/use-wallet-data";
 import { ErrorBox, LabelChip, LabelSelect, ToggleRow, unwrap } from "./EditControls";
 import { formatMoney } from "@/lib/format";
-import { RECORD_STATES, recordDeleteGroup, type EditableState } from "@/lib/records";
+import { RECORD_STATES, categoryFitsType, recordDeleteGroup, transferLegs, type EditableState } from "@/lib/records";
 
 type RecordType = "expense" | "income" | "transfer";
 type ClearableField = NonNullable<PatchRecordItem["$clear"]>[number];
@@ -60,12 +60,6 @@ async function searchRecords(groups: string[], limit: number, filter: { note?: s
     .flatMap((r) => r.records)
     .sort((a, b) => b.recordDate.localeCompare(a.recordDate))
     .slice(0, limit);
-}
-
-function toDatetimeLocal(date: Date): string {
-  const offset = date.getTimezoneOffset();
-  const local = new Date(date.getTime() - offset * 60000);
-  return local.toISOString().slice(0, 16);
 }
 
 // ── Add Record Modal ──────────────────────────────────────────────────────────
@@ -97,7 +91,7 @@ export function AddRecordModal({ session, accounts, defaultAccountId, prefill, i
       open={isOpen}
       onOpenChange={(o) => { if (!o) onClose(); }}
       title="Add record"
-      className="max-w-[720px] max-h-[90vh] flex flex-col gap-0"
+      className="max-w-[720px] gap-0"
       bodyClassName="flex flex-col flex-1 min-h-0 p-0"
     >
       <RecordForm
@@ -106,7 +100,8 @@ export function AddRecordModal({ session, accounts, defaultAccountId, prefill, i
         accounts={accounts}
         defaultAccountId={defaultAccountId}
         prefill={prefill}
-        onSuccess={() => { onClose(); onSuccess(); }}
+        onSaved={onSuccess}
+        onDone={onClose}
         onCancel={onClose}
         onOpenRecord={onOpenRecord}
       />
@@ -138,8 +133,8 @@ export function RecordDetailModal({ record, accounts, isOpen, onClose, onDuplica
   const categoryIcon = getCategoryIcon(record.category?.name ?? "", record.category?.group?.name);
 
   const positive = record.amount.value > 0;
-  const recordType = record.recordType?.toLowerCase();
-  const typeLabel = recordType === "income" ? "Income" : recordType === "transfer" ? "Transfer" : "Expense";
+  // The API types transfers by sign, as income or expense; `transfer` is what marks them.
+  const typeLabel = record.transfer ? "Transfer" : record.recordType === "income" ? "Income" : "Expense";
 
   const stateLabel = RECORD_STATES.find((s) => s.id === record.recordState)?.label ?? record.recordState ?? "—";
 
@@ -268,7 +263,7 @@ export function DuplicateRecordModal({ record, session, accounts, isOpen, onClos
       open={isOpen}
       onOpenChange={(o) => { if (!o) onClose(); }}
       title="Add record"
-      className="max-w-[720px] max-h-[90vh] flex flex-col gap-0"
+      className="max-w-[720px] gap-0"
       bodyClassName="flex flex-col flex-1 min-h-0 p-0"
     >
       <RecordForm
@@ -277,7 +272,8 @@ export function DuplicateRecordModal({ record, session, accounts, isOpen, onClos
         session={session}
         accounts={accounts}
         defaultAccountId={record.accountId}
-        onSuccess={() => { onClose(); onSuccess(); }}
+        onSaved={onSuccess}
+        onDone={onClose}
         onCancel={onClose}
         onOpenRecord={(rec) => { onClose(); onOpenRecord(rec); }}
       />
@@ -299,7 +295,7 @@ export function EditRecordModal({ record, session, accounts, isOpen, onClose, on
       open={isOpen}
       onOpenChange={(o) => { if (!o) onClose(); }}
       title="Edit record"
-      className="max-w-[720px] max-h-[90vh] flex flex-col gap-0"
+      className="max-w-[720px] gap-0"
       bodyClassName="flex flex-col flex-1 min-h-0 p-0"
     >
       <RecordForm
@@ -307,7 +303,8 @@ export function EditRecordModal({ record, session, accounts, isOpen, onClose, on
         initialRecord={record}
         session={session}
         accounts={accounts}
-        onSuccess={() => { onClose(); onSuccess(); }}
+        onSaved={onSuccess}
+        onDone={onClose}
         onCancel={onClose}
         onOpenRecord={(rec) => { onClose(); onOpenRecord(rec); }}
       />
@@ -629,7 +626,8 @@ function RecordForm({
   accounts,
   defaultAccountId,
   prefill,
-  onSuccess,
+  onSaved,
+  onDone,
   onCancel,
   onOpenRecord,
 }: {
@@ -639,32 +637,32 @@ function RecordForm({
   accounts: Account[];
   defaultAccountId?: string;
   prefill?: RecordPrefill;
-  onSuccess: () => void;
+  /** Called after every save, including "Add another", which keeps the form open. */
+  onSaved: () => void;
+  /** Called when a save should also close the form. */
+  onDone: () => void;
   onCancel: () => void;
   onOpenRecord: (record: WalletRecord) => void;
 }) {
-  const deriveType = (r?: WalletRecord): RecordType => {
-    const t = r?.recordType?.toLowerCase();
-    if (t === "expense" || t === "income" || t === "transfer") return t;
-    return "expense";
-  };
-
   const isEdit = mode === "edit" && !!initialRecord;
+  // A copy of a paired transfer starts as the same transfer, from the sending side.
+  const initialLegs = !isEdit && initialRecord ? transferLegs(initialRecord) : null;
+  const signedType = (r?: WalletRecord): RecordType => (r?.recordType === "income" ? "income" : "expense");
   // Paired transfers have a mirror on another account; the API locks their amount, date and state.
   const pairedTransfer = isEdit && !!initialRecord.transfer?.paired;
   const isTransferRecord = isEdit && !!initialRecord.transfer;
   const initialState: EditableState = (RECORD_STATES.some((s) => s.id === initialRecord?.recordState) ? initialRecord?.recordState : "cleared") as EditableState;
 
-  const [recordType, setRecordType] = useState<RecordType>(() => prefill?.recordType ?? deriveType(initialRecord));
-  const [amount, setAmount] = useState<number | undefined>(() => initialRecord ? Math.abs(initialRecord.amount.value) : prefill?.amount);
+  const [recordType, setRecordType] = useState<RecordType>(() => prefill?.recordType ?? (initialLegs ? "transfer" : signedType(initialRecord)));
+  const [amount, setAmount] = useState<number | undefined>(() => initialLegs ? initialLegs.amount : initialRecord ? Math.abs(initialRecord.amount.value) : prefill?.amount);
   // What's typed in the amount field while editing (null shows `amount`). It
   // can be a calculation such as "10 * 23"; the amount follows it whenever it
   // evaluates, and leaving the field replaces it with the result.
   const [amountExpr, setAmountExpr] = useState<string | null>(null);
   const amountExprResult = amountExpr === null ? undefined : evaluateExpression(amountExpr);
   const isCalculation = amountExpr !== null && /\d\s*[-+*/×÷(]|^\s*[-(]/.test(amountExpr);
-  const [accountId, setAccountId] = useState(() => initialRecord?.accountId ?? prefill?.accountId ?? defaultAccountId ?? "");
-  const [toAccountId, setToAccountId] = useState("");
+  const [accountId, setAccountId] = useState(() => initialLegs ? initialLegs.fromAccountId ?? "" : initialRecord?.accountId ?? prefill?.accountId ?? defaultAccountId ?? "");
+  const [toAccountId, setToAccountId] = useState(() => initialLegs?.toAccountId ?? "");
   const [categoryId, setCategoryId] = useState(() => initialRecord?.category?.id ?? prefill?.categoryId ?? "");
   const [note, setNote] = useState(() => initialRecord?.note ?? prefill?.note ?? "");
   const [payer, setPayer] = useState(() => initialRecord?.counterParty ?? prefill?.counterParty ?? "");
@@ -728,7 +726,8 @@ function RecordForm({
       }
       return merged.slice(0, 10);
     },
-    enabled: !!session && activeAccountGroups.length > 0 && debouncedNote.trim().length >= MIN_SUGGESTION_QUERY_LENGTH,
+    // Only while the list can show: opening a filled-in form or picking a suggestion shouldn't cost requests.
+    enabled: showSuggestions && !!session && activeAccountGroups.length > 0 && debouncedNote.trim().length >= MIN_SUGGESTION_QUERY_LENGTH,
     staleTime: 30_000,
     placeholderData: [] as WalletRecord[],
   });
@@ -736,7 +735,7 @@ function RecordForm({
   const { data: apiPayerRecords = [], isFetching: payerSuggestionsFetching } = useQuery({
     queryKey: ["payerSuggestions", session, debouncedPayer, activeAccountGroups],
     queryFn: () => searchRecords(activeAccountGroups, 20, { counterParty: debouncedPayer.trim() }),
-    enabled: !!session && activeAccountGroups.length > 0 && debouncedPayer.trim().length >= MIN_SUGGESTION_QUERY_LENGTH,
+    enabled: showPayerSuggestions && !!session && activeAccountGroups.length > 0 && debouncedPayer.trim().length >= MIN_SUGGESTION_QUERY_LENGTH,
     staleTime: 30_000,
     placeholderData: [] as WalletRecord[],
   });
@@ -755,11 +754,31 @@ function RecordForm({
     return names.slice(0, 8);
   })();
 
-  const filteredCategories = categories.filter((c) => {
-    if (recordType === "transfer") return true;
-    if (!c.categoryType) return true;
-    return c.categoryType.toLowerCase() === recordType;
-  });
+  // The chosen category is always listed, even when it doesn't fit the type (a
+  // refund is income in an expense category), so what's saved is what's shown.
+  const filteredCategories = categories.filter(
+    (c) => recordType === "transfer" || c.id === categoryId || categoryFitsType(c, recordType)
+  );
+
+  function changeType(next: RecordType) {
+    setRecordType(next);
+    if (next === "transfer") return; // Transfers have no category field and don't send one.
+    const originalId = initialRecord?.category?.id;
+    if (isEdit && next === signedType(initialRecord) && (!categoryId || categoryId === originalId)) {
+      // Back to the record's own type: undo the clearing below.
+      setCategoryId(originalId ?? "");
+      return;
+    }
+    const current = categories.find((c) => c.id === categoryId);
+    if (current && !categoryFitsType(current, next)) setCategoryId("");
+  }
+
+  // Ids are checked against the pickers' options, so an account that isn't
+  // shown (such as an archived one on a copied record) can't be submitted.
+  const accountValid = accounts.some((a) => a.id === accountId);
+  const toAccountValid = toAccountId !== accountId && accounts.some((a) => a.id === toAccountId);
+  const isNewTransfer = !isEdit && recordType === "transfer";
+  const canSubmit = amount !== undefined && accountValid && (!isNewTransfer || toAccountValid);
 
   const suggestions = (() => {
     if (!note.trim()) return [];
@@ -778,11 +797,19 @@ function RecordForm({
   function applySuggestion(r: WalletRecord) {
     setNote(r.note ?? "");
     setPayer(r.counterParty ?? "");
-    if (amount === undefined) setAmount(Math.abs(r.amount.value));
-    if (!accountId) setAccountId(r.accountId);
-    if (r.category?.id) setCategoryId(r.category.id);
-    const rt = deriveType(r);
-    if (!isEdit || rt !== "transfer") setRecordType(rt);
+    const legs = transferLegs(r);
+    if (legs && !isEdit) {
+      if (amount === undefined) setAmount(legs.amount);
+      // Keep a chosen account as the source, unless it's one side of this transfer.
+      if (!accountId || accountId === legs.toAccountId) setAccountId(legs.fromAccountId ?? "");
+      setToAccountId(legs.toAccountId ?? "");
+      changeType("transfer");
+    } else {
+      if (amount === undefined) setAmount(Math.abs(r.amount.value));
+      if (!accountId) setAccountId(r.accountId);
+      if (!legs) changeType(signedType(r));
+      if (r.category?.id) setCategoryId(r.category.id);
+    }
     const state = RECORD_STATES.find((s) => s.id === r.recordState);
     if (state) setRecordState(state.id);
     if (r.labels.length > 0) setLabelIds(r.labels.map((l) => l.id));
@@ -826,7 +853,8 @@ function RecordForm({
 
   const { mutate: runSubmit, isPending: submitting, error: submitError, reset: resetSubmitError } = useMutation({
     mutationFn: async (addAnother: boolean | "sameDate") => {
-      if (amount === undefined || !accountId) throw new Error("Missing required fields");
+      if (amount === undefined || !accountValid) throw new Error("Missing required fields");
+      if (isNewTransfer && !toAccountValid) throw new Error("Choose a different account to transfer to");
       if (amount === 0) throw new Error("Amount must not be zero");
 
       const place = placeName.trim() || placeAddress.trim()
@@ -851,12 +879,12 @@ function RecordForm({
         counterParty: payer || undefined,
         recordDate: recordDate.toISOString(),
         recordState,
-        ...(categoryId ? { categoryId } : {}),
+        ...(categoryId && !isNewTransfer ? { categoryId } : {}),
         ...(labelIds.length > 0 ? { labelIds } : {}),
         ...(place ? { place } : {}),
       } satisfies Partial<CreateRecordRequest>;
 
-      if (recordType === "transfer" && toAccountId) {
+      if (isNewTransfer) {
         // One record plus `pairingMode: "new"` makes the API create the linked mirror on the target account.
         unwrap(await createRecords([
           { ...base, accountId, amount: { value: -Math.abs(amount), currencyCode }, transfer: { pairingMode: "new", accountId: toAccountId } },
@@ -871,13 +899,14 @@ function RecordForm({
       return addAnother;
     },
     onSuccess: (addAnother) => {
+      onSaved();
       if (addAnother === "sameDate") {
         setAmount(undefined); setAmountExpr(null); setNote(""); setPayer(""); setCategoryId(""); setLabelIds([]); setPlaceName(""); setPlaceAddress("");
       } else if (addAnother) {
         setAmount(undefined); setAmountExpr(null); setNote(""); setPayer(""); setCategoryId(""); setLabelIds([]); setPlaceName(""); setPlaceAddress("");
         setRecordDate(new Date());
       } else {
-        onSuccess();
+        onDone();
       }
     },
   });
@@ -911,7 +940,7 @@ function RecordForm({
                 />
               </div>
             ) : (
-              <Tabs value={recordType} onValueChange={(v) => setRecordType(v as RecordType)}>
+              <Tabs value={recordType} onValueChange={(v) => changeType(v as RecordType)}>
                 <TabsList className="bg-card w-full">
                   <TabsTrigger
                     value="expense"
@@ -993,9 +1022,9 @@ function RecordForm({
               {accountLocked && <p className="text-xs text-muted mt-1 pl-3">Records on bank-synced accounts can&apos;t be moved.</p>}
             </div>
 
-            {recordType === "transfer" && !isEdit && (
+            {isNewTransfer && (
               <div>
-                <label className="block text-xs font-semibold text-foreground mb-1.5 pl-3">To Account</label>
+                <label className="block text-xs font-semibold text-foreground mb-1.5 pl-3">To Account <span className="text-danger">*</span></label>
                 <AccountSelect
                   accounts={accounts.filter((a) => a.id !== accountId)}
                   value={toAccountId}
@@ -1194,7 +1223,7 @@ function RecordForm({
               variant="card"
               className="sm:flex-1"
               onClick={() => submit(true)}
-              disabled={amount === undefined || !accountId || submitting}
+              disabled={!canSubmit || submitting}
             >
               Add another
             </Button>
@@ -1202,7 +1231,7 @@ function RecordForm({
               variant="card"
               className="sm:flex-1"
               onClick={() => submit("sameDate")}
-              disabled={amount === undefined || !accountId || submitting}
+              disabled={!canSubmit || submitting}
             >
               Add, keep date
             </Button>
@@ -1211,7 +1240,7 @@ function RecordForm({
         <Button
           className={mode === "add" ? "sm:flex-1" : "w-full"}
           onClick={() => submit(false)}
-          disabled={amount === undefined || !accountId || submitting}
+          disabled={!canSubmit || submitting}
         >
           {submitting ? (
             <span className="flex items-center gap-2">

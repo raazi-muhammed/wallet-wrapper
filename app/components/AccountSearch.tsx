@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useQueryClient } from "@tanstack/react-query";
 import { defaultFilter } from "cmdk";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Search01Icon } from "@hugeicons/core-free-icons";
@@ -16,7 +15,7 @@ import {
   CommandShortcut,
 } from "@/components/ui/command";
 import { Button } from "@/components/ui/button";
-import { recordsQuery } from "@/hooks/use-wallet-data";
+import { useHoverPrefetch } from "@/hooks/use-hover-prefetch";
 import { getAccountIcon } from "@/lib/utils";
 import { formatMoney } from "@/lib/format";
 import type { Account } from "../actions";
@@ -34,8 +33,8 @@ const filterByKeywords = (_value: string, search: string, keywords?: string[]) =
 export function AccountSearch({ accounts }: { accounts: Account[] }) {
   const [open, setOpen] = useState(false);
   const router = useRouter();
-  const queryClient = useQueryClient();
   const { session, period } = useDashboard();
+  const prefetchOnHover = useHoverPrefetch(session, period);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -100,7 +99,7 @@ export function AccountSearch({ accounts }: { accounts: Account[] }) {
                     value={a.id}
                     keywords={[a.name, formatType(type)]}
                     onSelect={goTo}
-                    onPointerEnter={() => queryClient.prefetchInfiniteQuery(recordsQuery(session, a.id, period))}
+                    {...prefetchOnHover(a.id)}
                   >
                     <HugeiconsIcon
                       icon={getAccountIcon(a.accountType, a.name)}

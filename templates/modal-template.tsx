@@ -26,13 +26,13 @@ function ModalTemplate({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
-      <DialogContent className={cn("max-w-md w-full p-0 overflow-hidden gap-1", className)}>
+      <DialogContent className={cn("max-w-md w-full max-h-[90dvh] flex flex-col p-0 overflow-hidden gap-1", className)}>
         {title && (
-          <DialogHeader className="px-6 pt-3.5 pb-1 text-left">
+          <DialogHeader className="px-6 pt-3.5 pb-1 pr-12 text-left shrink-0">
             <DialogTitle className="text-lg font-bold">{title}</DialogTitle>
           </DialogHeader>
         )}
-        <div className={cn("px-4 pt-0 pb-4 space-y-4", bodyClassName)}>{children}</div>
+        <div className={cn("px-4 pt-0 pb-4 space-y-4 min-h-0 overflow-y-auto", bodyClassName)}>{children}</div>
       </DialogContent>
     </Dialog>
   )

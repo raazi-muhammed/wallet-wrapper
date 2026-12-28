@@ -11,7 +11,7 @@ export function TokenConnectForm({ onSave }: { onSave: (t: string) => Promise<vo
   const save = () => startConnecting(() => onSave(draft));
 
   return (
-    <div className="flex flex-col items-center justify-center py-24 gap-6">
+    <div className="flex flex-col items-center justify-center px-4 py-24 gap-6">
       <div className="flex flex-col items-center gap-3 text-center">
         <HugeiconsIcon icon={CircleDashedIcon} className="size-10 text-muted" />
         <p className="text-foreground font-medium">Connect your Wallet</p>

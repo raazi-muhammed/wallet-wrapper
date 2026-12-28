@@ -18,6 +18,8 @@ import {
 // one of sidebar/detail is shown at a time, driven by the route
 // (`isDetailActive`, derived from the pathname so it's identical on the
 // server and on first client paint: sidebar at "/", detail everywhere else).
+// Without a connected token the sidebar is empty, so "/" shows the detail
+// pane too: that's where the connect form is.
 // Desktop keeps both always visible in the resizable two-column layout;
 // visibility is toggled via the `data-hidden` attribute + globals.css rather
 // than not rendering a Panel at all, since Panel/Separator must stay true DOM
@@ -29,8 +31,9 @@ export function DashboardShell({
   sidebar: React.ReactNode;
   detail: React.ReactNode;
 }) {
-  const isDetailActive = usePathname() !== "/";
-  const { sidebarWidthPx, setSidebarWidthPx } = useDashboard();
+  const { session, tokenReady, sidebarWidthPx, setSidebarWidthPx } = useDashboard();
+  const needsConnect = tokenReady && !session;
+  const isDetailActive = usePathname() !== "/" || needsConnect;
   // `defaultSize` is a mount-only hint, not a controlled "current size" prop —
   // it must never be re-fed the live `sidebarWidthPx`. `onResize` updates
   // that state on every drag frame; passing the updated value straight back
@@ -65,7 +68,9 @@ export function DashboardShell({
         </ResizablePanel>
         <ResizableHandle className="hidden md:flex after:bg-transparent" />
         <ResizablePanel id="detail-panel" data-hidden={isDetailActive ? "false" : "true"}>
-          <main>{detail}</main>
+          {/* A size container: the pane can be far narrower than the window, so
+              the views in it lay out by its width (`@xl:`), not the screen's. */}
+          <main className="@container">{detail}</main>
         </ResizablePanel>
       </ResizablePanelGroup>
     </SidebarProvider>

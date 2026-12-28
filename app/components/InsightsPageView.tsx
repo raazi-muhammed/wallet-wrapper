@@ -1,50 +1,49 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useRouter } from "next/navigation";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { ArrowLeft01Icon } from "@hugeicons/core-free-icons";
 import { accountsQuery } from "@/hooks/use-wallet-data";
 import type { Account } from "../actions";
 import { getAccountIcon } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
+import { BackButton } from "./BackButton";
 import { TokenConnectForm } from "./TokenConnectForm";
 import { useDashboard } from "./DashboardProvider";
-import { ErrorBox } from "./EditControls";
-import { formatMoney } from "@/lib/format";
+import { ErrorBox, NoAccounts, UsageBar, usageTextColor } from "./EditControls";
+import { formatMoney, sumByCurrency } from "@/lib/format";
 
-function CreditUsageBar({ pct }: { pct: number }) {
-  const color = pct >= 90 ? "bg-danger" : pct >= 70 ? "bg-warning" : "bg-success";
-  return (
-    <div className="h-1.5 rounded-full bg-default overflow-hidden">
-      <div className={`h-full rounded-full transition-all ${color}`} style={{ width: `${Math.min(pct, 100)}%` }} />
-    </div>
-  );
-}
-
-function InsightsView({ accounts }: { accounts: Account[] }) {
-  const router = useRouter();
+function InsightsView({ accounts, allArchived }: { accounts: Account[]; allArchived: boolean }) {
   const creditCards = accounts.filter((a) => a.accountType === "CreditCard");
   const currentAccounts = accounts.filter((a) => a.accountType === "CurrentAccount");
 
-  const totalUsed = creditCards.reduce((s, a) => s + Math.abs(Math.min(a.balance.currentBalance, 0)), 0);
-  const totalLimit = creditCards.reduce((s, a) => s + (a.balance.creditLimit ?? 0), 0);
-  const totalPct = totalLimit > 0 ? (totalUsed / totalLimit) * 100 : 0;
-
-  const currentAccountsTotal = currentAccounts.reduce((s, a) => s + a.balance.currentBalance, 0);
+  // Balances only add up within a currency, so each one gets its own total,
+  // and only when it covers more than one account.
+  const cardTotals = [...new Set(creditCards.map((a) => a.balance.currencyCode))]
+    .map((currencyCode) => {
+      const cards = creditCards.filter((a) => a.balance.currencyCode === currencyCode);
+      const used = cards.reduce((s, a) => s + Math.abs(Math.min(a.balance.currentBalance, 0)), 0);
+      const limit = cards.reduce((s, a) => s + (a.balance.creditLimit ?? 0), 0);
+      return { currencyCode, count: cards.length, used, limit, pct: limit > 0 ? (used / limit) * 100 : 0 };
+    })
+    .filter((t) => t.count > 1);
+  const currentAccountTotals = sumByCurrency(
+    currentAccounts.map((a) => ({ amount: a.balance.currentBalance, currencyCode: a.balance.currencyCode }))
+  ).filter((t) => currentAccounts.filter((a) => a.balance.currencyCode === t.currencyCode).length > 1);
+  const totalLabel = (currencyCode: string, accounts: Account[]) =>
+    accounts.some((a) => a.balance.currencyCode !== currencyCode) ? `Total ${currencyCode}` : "Total";
 
   return (
-    <div className="px-6 py-6 space-y-6">
+    <div className="px-4 sm:px-6 py-6 space-y-6">
       <h2 className="flex items-center gap-2 font-display text-base font-semibold text-foreground">
-        <button
-          onClick={() => router.push("/")}
-          aria-label="Back"
-          className="md:hidden flex items-center justify-center size-6 -ml-1.5 rounded-full text-muted hover:text-foreground hover:bg-default transition-colors shrink-0"
-        >
-          <HugeiconsIcon icon={ArrowLeft01Icon} className="size-4" />
-        </button>
+        <BackButton />
         Insights
       </h2>
+
+      {accounts.length === 0 ? (
+        <NoAccounts allArchived={allArchived} />
+      ) : creditCards.length === 0 && currentAccounts.length === 0 && (
+        <p className="text-sm text-muted">Insights cover credit cards and current accounts. You don&apos;t have either yet.</p>
+      )}
 
       {/* Credit Cards section */}
       {creditCards.length > 0 && (
@@ -56,15 +55,14 @@ function InsightsView({ accounts }: { accounts: Account[] }) {
             const limit = a.balance.creditLimit ?? 0;
             const pct = limit > 0 ? (used / limit) * 100 : 0;
             const icon = getAccountIcon(a.accountType, a.name);
-            const pctColor = pct >= 90 ? "text-danger" : pct >= 70 ? "text-warning" : "text-success";
 
             return (
               <div key={a.id} className="rounded-xl p-4 space-y-3 bg-card">
-                <div className="flex items-center gap-2.5">
+                <div className="flex items-center gap-2.5 min-w-0">
                   <HugeiconsIcon icon={icon} className="size-4 shrink-0" style={{ color: a.color ?? "var(--muted-foreground)" }} />
-                  <span className="text-sm font-medium text-foreground">{a.name}</span>
+                  <span className="text-sm font-medium text-foreground truncate">{a.name}</span>
                 </div>
-                <CreditUsageBar pct={pct} />
+                <UsageBar pct={pct} label={`${a.name}: credit used`} />
                 <div className="flex items-center justify-between text-xs">
                   <div className="space-y-0.5">
                     <p className="text-muted">Used</p>
@@ -72,7 +70,7 @@ function InsightsView({ accounts }: { accounts: Account[] }) {
                   </div>
                   <div className="space-y-0.5 text-center">
                     <p className="text-muted">Usage</p>
-                    <p className={`font-semibold tabular-nums ${pctColor}`}>{pct.toFixed(1)}%</p>
+                    <p className={`font-semibold tabular-nums ${usageTextColor(pct)}`}>{pct.toFixed(1)}%</p>
                   </div>
                   <div className="space-y-0.5 text-right">
                     <p className="text-muted">Limit</p>
@@ -83,28 +81,28 @@ function InsightsView({ accounts }: { accounts: Account[] }) {
             );
           })}
 
-          {creditCards.length > 1 && (
-            <div className="rounded-xl p-4 space-y-3 border border-border bg-card-2">
-              <p className="text-xs font-semibold text-muted uppercase tracking-widest">Total</p>
-              <CreditUsageBar pct={totalPct} />
+          {cardTotals.map((t) => (
+            <div key={t.currencyCode} className="rounded-xl p-4 space-y-3 border border-border bg-card-2">
+              <p className="text-xs font-semibold text-muted uppercase tracking-widest">{totalLabel(t.currencyCode, creditCards)}</p>
+              <UsageBar pct={t.pct} label="Total credit used" />
               <div className="flex items-center justify-between text-xs">
                 <div className="space-y-0.5">
                   <p className="text-muted">Used</p>
-                  <p className="font-semibold text-foreground tabular-nums">{formatMoney(totalUsed, creditCards[0].balance.currencyCode)}</p>
+                  <p className="font-semibold text-foreground tabular-nums">{formatMoney(t.used, t.currencyCode)}</p>
                 </div>
                 <div className="space-y-0.5 text-center">
                   <p className="text-muted">Usage</p>
-                  <p className={`font-semibold tabular-nums ${totalPct >= 90 ? "text-danger" : totalPct >= 70 ? "text-warning" : "text-success"}`}>
-                    {totalPct.toFixed(1)}%
+                  <p className={`font-semibold tabular-nums ${usageTextColor(t.pct)}`}>
+                    {t.pct.toFixed(1)}%
                   </p>
                 </div>
                 <div className="space-y-0.5 text-right">
                   <p className="text-muted">Limit</p>
-                  <p className="font-semibold text-foreground tabular-nums">{totalLimit > 0 ? formatMoney(totalLimit, creditCards[0].balance.currencyCode) : "—"}</p>
+                  <p className="font-semibold text-foreground tabular-nums">{t.limit > 0 ? formatMoney(t.limit, t.currencyCode) : "—"}</p>
                 </div>
               </div>
             </div>
-          )}
+          ))}
         </div>
       )}
 
@@ -117,26 +115,26 @@ function InsightsView({ accounts }: { accounts: Account[] }) {
             const icon = getAccountIcon(a.accountType, a.name);
             const bal = a.balance.currentBalance;
             return (
-              <div key={a.id} className="rounded-xl p-4 flex items-center justify-between bg-card">
-                <div className="flex items-center gap-2.5">
+              <div key={a.id} className="rounded-xl p-4 flex items-center justify-between gap-3 bg-card">
+                <div className="flex items-center gap-2.5 min-w-0">
                   <HugeiconsIcon icon={icon} className="size-4 shrink-0" style={{ color: a.color ?? "var(--muted-foreground)" }} />
-                  <span className="text-sm font-medium text-foreground">{a.name}</span>
+                  <span className="text-sm font-medium text-foreground truncate">{a.name}</span>
                 </div>
-                <span className={`text-sm font-semibold tabular-nums ${bal < 0 ? "text-danger" : "text-foreground"}`}>
+                <span className={`shrink-0 text-sm font-semibold tabular-nums ${bal < 0 ? "text-danger" : "text-foreground"}`}>
                   {formatMoney(bal, a.balance.currencyCode)}
                 </span>
               </div>
             );
           })}
 
-          {currentAccounts.length > 1 && (
-            <div className="rounded-xl p-4 flex items-center justify-between border border-border bg-card-2">
-              <span className="text-xs font-semibold text-muted uppercase tracking-widest">Total</span>
-              <span className={`text-sm font-semibold tabular-nums ${currentAccountsTotal < 0 ? "text-danger" : "text-foreground"}`}>
-                {formatMoney(currentAccountsTotal, currentAccounts[0].balance.currencyCode)}
+          {currentAccountTotals.map((t) => (
+            <div key={t.currencyCode} className="rounded-xl p-4 flex items-center justify-between border border-border bg-card-2">
+              <span className="text-xs font-semibold text-muted uppercase tracking-widest">{totalLabel(t.currencyCode, currentAccounts)}</span>
+              <span className={`text-sm font-semibold tabular-nums ${t.amount < 0 ? "text-danger" : "text-foreground"}`}>
+                {formatMoney(t.amount, t.currencyCode)}
               </span>
             </div>
-          )}
+          ))}
         </div>
       )}
     </div>
@@ -157,7 +155,7 @@ export function InsightsPageView() {
 
   if (initialLoading) {
     return (
-      <div className="px-6 py-6 space-y-4">
+      <div className="px-4 sm:px-6 py-6 space-y-4">
         <Skeleton className="h-5 w-24" />
         <div className="space-y-3">
           <Skeleton className="h-24 w-full rounded-xl" />
@@ -169,11 +167,11 @@ export function InsightsPageView() {
 
   if (accountsError && activeAccounts.length === 0) {
     return (
-      <div className="px-6 py-6">
+      <div className="px-4 sm:px-6 py-6">
         <ErrorBox error={accountsError} />
       </div>
     );
   }
 
-  return <InsightsView accounts={activeAccounts} />;
+  return <InsightsView accounts={activeAccounts} allArchived={accounts.length > 0} />;
 }

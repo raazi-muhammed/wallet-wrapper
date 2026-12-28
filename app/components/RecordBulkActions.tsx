@@ -13,6 +13,7 @@ import { AccountSelect, CategorySelect } from "./AddRecordModal";
 import { RECORD_STATES, recordDeleteGroup } from "@/lib/records";
 import { formatMoney } from "@/lib/format";
 import { ErrorBox, FieldLabel, LabelSelect, unwrap } from "./EditControls";
+import { useDashboard } from "./DashboardProvider";
 
 type EditableState = (typeof RECORD_STATES)[number]["id"];
 
@@ -26,6 +27,7 @@ function BulkEditModal({ session, records, accounts, isOpen, onClose, onSuccess 
   onClose: () => void;
   onSuccess: () => void;
 }) {
+  const { invalidateRecords } = useDashboard();
   const { data: categories = [] } = useCategories(session);
   const { data: labels = [] } = useLabels(session);
   const [categoryId, setCategoryId] = useState("");
@@ -66,6 +68,8 @@ function BulkEditModal({ session, records, accounts, isOpen, onClose, onSuccess 
       if (patches.length > 0) unwrap(await patchRecords(patches));
     },
     onSuccess: () => { onClose(); onSuccess(); },
+    // Large edits go out in batches, so some records may have changed before the failure.
+    onError: invalidateRecords,
   });
 
   const nothingChosen = !categoryId && addLabelIds.length === 0 && removeLabelIds.length === 0 && !recordState && !accountId;
@@ -140,6 +144,7 @@ export function BulkActionBar({ session, selected, accounts, onSelectAll, onClea
   onClear: () => void;
   onDone: () => void;
 }) {
+  const { invalidateRecords } = useDashboard();
   const [editing, setEditing] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
@@ -155,6 +160,8 @@ export function BulkActionBar({ session, selected, accounts, onSelectAll, onClea
       unwrap(await deleteRecords(groups));
     },
     onSuccess: () => { setConfirmingDelete(false); onDone(); },
+    // As with edits, earlier batches may already be deleted.
+    onError: invalidateRecords,
   });
 
   const count = selected.length;

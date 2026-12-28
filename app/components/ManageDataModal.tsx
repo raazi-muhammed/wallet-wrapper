@@ -25,6 +25,7 @@ import { AccountForm } from "./AccountEditModal";
 import { ColorPicker, ErrorBox, FieldLabel, LabelChip, MultiSelect, ToggleRow, unwrap } from "./EditControls";
 import { useDashboard } from "./DashboardProvider";
 import { formatMoneyWhole } from "@/lib/format";
+import { BUDGET_TYPE_LABELS } from "@/lib/budgets";
 
 type Tab = "accounts" | "categories" | "labels" | "budgets";
 type Cardinality = NonNullable<Category["cardinality"]>;
@@ -98,7 +99,8 @@ function SaveRow({ onCancel, onSave, pending, disabled, label = "Save changes" }
 
 function AccountsTab({ onOpen }: { onOpen: (a: Account) => void }) {
   const { session } = useDashboard();
-  const { data: accounts, isLoading } = useQuery(accountsQuery(session));
+  const { data: accounts, isLoading, error, refetch } = useQuery(accountsQuery(session));
+  if (error && !accounts) return <ErrorBox error={error} onRetry={() => void refetch()} />;
   if (isLoading || !accounts) return <ListSkeleton />;
 
   const sorted = [...accounts].sort((a, b) => Number(a.archived) - Number(b.archived) || a.name.localeCompare(b.name));
@@ -120,8 +122,9 @@ function AccountsTab({ onOpen }: { onOpen: (a: Account) => void }) {
 
 function CategoriesTab({ onOpen }: { onOpen: (c: Category) => void }) {
   const { session } = useDashboard();
-  const { data: categories, isLoading } = useCategories(session);
+  const { data: categories, isLoading, error, refetch } = useCategories(session);
   const [search, setSearch] = useState("");
+  if (error && !categories) return <ErrorBox error={error} onRetry={() => void refetch()} />;
   if (isLoading || !categories) return <ListSkeleton />;
 
   const q = search.trim().toLowerCase();
@@ -264,7 +267,8 @@ function SubcategoryForm({ parent, onDone }: { parent: Category; onDone: () => v
 
 function LabelsTab({ onOpen }: { onOpen: (l: Label) => void }) {
   const { session } = useDashboard();
-  const { data: labels, isLoading } = useLabels(session);
+  const { data: labels, isLoading, error, refetch } = useLabels(session);
+  if (error && !labels) return <ErrorBox error={error} onRetry={() => void refetch()} />;
   if (isLoading || !labels) return <ListSkeleton />;
   if (labels.length === 0) return <p className="text-center text-sm text-muted py-6">No labels yet</p>;
 
@@ -325,17 +329,10 @@ function LabelForm({ label, onDone }: { label?: Label; onDone: () => void }) {
 
 // ── Budgets ───────────────────────────────────────────────────────────────────
 
-const BUDGET_TYPE_LABELS: Record<Budget["type"], string> = {
-  BUDGET_INTERVAL_WEEK: "Weekly",
-  BUDGET_INTERVAL_MONTH: "Monthly",
-  BUDGET_INTERVAL_YEAR: "Yearly",
-  BUDGET_CUSTOM: "Custom period",
-  BUDGET_ALL: "All time (legacy)",
-};
-
 function BudgetsTab({ onOpen }: { onOpen: (b: Budget) => void }) {
   const { session } = useDashboard();
-  const { data: budgets, isLoading } = useQuery(budgetsQuery(session));
+  const { data: budgets, isLoading, error, refetch } = useQuery(budgetsQuery(session));
+  if (error && !budgets) return <ErrorBox error={error} onRetry={() => void refetch()} />;
   if (isLoading || !budgets) return <ListSkeleton />;
   if (budgets.length === 0) return <p className="text-center text-sm text-muted py-6">No budgets yet</p>;
 
@@ -492,7 +489,7 @@ export function ManageDataModal({ open, onOpenChange }: { open: boolean; onOpenC
       open={open}
       onOpenChange={(o) => { onOpenChange(o); if (!o) setDetail(null); }}
       title="Manage data"
-      className="max-w-lg max-h-[90vh] flex flex-col"
+      className="max-w-lg"
       bodyClassName="flex flex-col flex-1 min-h-0 space-y-3"
     >
       {detail ? (
@@ -523,10 +520,10 @@ export function ManageDataModal({ open, onOpenChange }: { open: boolean; onOpenC
           <div className="flex items-center gap-2 shrink-0">
             <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="flex-1">
               <TabsList className="bg-card w-full">
-                <TabsTrigger value="accounts" className="flex-1">Accounts</TabsTrigger>
-                <TabsTrigger value="categories" className="flex-1">Categories</TabsTrigger>
-                <TabsTrigger value="labels" className="flex-1">Labels</TabsTrigger>
-                <TabsTrigger value="budgets" className="flex-1">Budgets</TabsTrigger>
+                <TabsTrigger value="accounts" className="flex-1 px-1.5 text-xs sm:px-3 sm:text-sm">Accounts</TabsTrigger>
+                <TabsTrigger value="categories" className="flex-1 px-1.5 text-xs sm:px-3 sm:text-sm">Categories</TabsTrigger>
+                <TabsTrigger value="labels" className="flex-1 px-1.5 text-xs sm:px-3 sm:text-sm">Labels</TabsTrigger>
+                <TabsTrigger value="budgets" className="flex-1 px-1.5 text-xs sm:px-3 sm:text-sm">Budgets</TabsTrigger>
               </TabsList>
             </Tabs>
           </div>

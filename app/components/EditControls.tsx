@@ -97,12 +97,57 @@ export function ToggleRow({ label, description, checked, onChange, disabled }: {
   );
 }
 
-export function ErrorBox({ error }: { error: unknown }) {
+/** With `onRetry`, offers to load again; use it for failed loads, not failed saves. */
+export function ErrorBox({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
   if (!error) return null;
   const message = error instanceof Error ? error.message : String(error);
   return (
     <div className="rounded-lg border border-danger/30 bg-danger-soft px-4 py-3 text-sm text-danger-soft-foreground">
       {message}
+      {onRetry && (
+        <button type="button" onClick={onRetry} className="block mt-1.5 font-semibold underline underline-offset-2">
+          Try again
+        </button>
+      )}
+    </div>
+  );
+}
+
+// ── Usage bar ─────────────────────────────────────────────────────────────────
+
+export function usageTextColor(pct: number) {
+  return pct >= 90 ? "text-danger" : pct >= 70 ? "text-warning" : "text-success";
+}
+
+/** How much of a limit is used. `pct` can go past 100; the bar stops at full. */
+export function UsageBar({ pct, label }: { pct: number; label: string }) {
+  const color = pct >= 90 ? "bg-danger" : pct >= 70 ? "bg-warning" : "bg-success";
+  const width = Math.min(Math.max(pct, 0), 100);
+  return (
+    <div
+      role="progressbar"
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(width)}
+      aria-valuetext={`${Math.round(pct)}%`}
+      className="h-1.5 rounded-full bg-default overflow-hidden"
+    >
+      <div className={`h-full rounded-full transition-all ${color}`} style={{ width: `${width}%` }} />
+    </div>
+  );
+}
+
+/** Shown when there's no active account to display, in place of an empty page. */
+export function NoAccounts({ allArchived }: { allArchived: boolean }) {
+  return (
+    <div className="flex flex-col items-center gap-2 px-4 py-16 text-center">
+      <p className="text-sm font-medium text-foreground">{allArchived ? "All your accounts are archived" : "No accounts yet"}</p>
+      <p className="text-xs text-muted">
+        {allArchived
+          ? "Unarchive one from Manage data, next to Settings, to see it here."
+          : "Create an account in the Wallet app, then reload this page."}
+      </p>
     </div>
   );
 }

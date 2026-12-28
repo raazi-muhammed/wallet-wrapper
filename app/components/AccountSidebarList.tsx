@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import dynamic from "next/dynamic";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -11,6 +11,7 @@ import {
   ChevronRightIcon,
   Database01Icon,
   LayoutListIcon,
+  PieChart01Icon,
   SparklesIcon,
 } from "@hugeicons/core-free-icons";
 import {
@@ -25,14 +26,15 @@ import {
 } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
-import { accountsQuery, recordsQuery, statsQuery } from "@/hooks/use-wallet-data";
+import { accountsQuery, statsQuery } from "@/hooks/use-wallet-data";
+import { useHoverPrefetch } from "@/hooks/use-hover-prefetch";
 import { useIdlePreload } from "@/hooks/use-idle-preload";
 import type { Account } from "../actions";
 import { getAccountIcon } from "@/lib/utils";
 import { useDashboard } from "./DashboardProvider";
 import { SettingsPopover } from "./SettingsPopover";
 import { AccountSearch } from "./AccountSearch";
-import { ErrorBox } from "./EditControls";
+import { ErrorBox, NoAccounts } from "./EditControls";
 import { formatMoney } from "@/lib/format";
 
 const NO_ACCOUNTS: Account[] = [];
@@ -80,9 +82,7 @@ function SidebarSkeleton() {
 
 function SidebarBody({ accounts, pathname }: { accounts: Account[]; pathname: string }) {
   const { session, period } = useDashboard();
-  const queryClient = useQueryClient();
-  // Start loading an account's records on hover, so they're usually ready by the time it's clicked.
-  const prefetchRecords = (accountId?: string) => queryClient.prefetchInfiniteQuery(recordsQuery(session, accountId, period));
+  const prefetchOnHover = useHoverPrefetch(session, period);
   // The sidebar re-renders on every navigation (it reads the pathname); the grouping only changes with the accounts.
   const groupedAccounts = useMemo(() => {
     const byType = new Map<string, Account[]>();
@@ -101,8 +101,8 @@ function SidebarBody({ accounts, pathname }: { accounts: Account[]; pathname: st
           <SidebarGroupContent>
             <SidebarMenu className="gap-0 rounded-lg overflow-hidden bg-card">
               <SidebarMenuItem>
-                <SidebarMenuButton asChild isActive={pathname === "/"} size="lg" className="rounded-none px-3">
-                  <Link href="/" onPointerEnter={() => prefetchRecords()} onFocus={() => prefetchRecords()}>
+                <SidebarMenuButton asChild isActive={pathname === "/" || pathname === "/records"} size="lg" className="rounded-none px-3">
+                  <Link href="/records" {...prefetchOnHover()}>
                     <HugeiconsIcon icon={LayoutListIcon} className="size-4 shrink-0" />
                     <span className="font-medium">All Accounts</span>
                   </Link>
@@ -113,6 +113,14 @@ function SidebarBody({ accounts, pathname }: { accounts: Account[]; pathname: st
                   <Link href="/insights">
                     <HugeiconsIcon icon={SparklesIcon} className="size-4 shrink-0" />
                     <span className="font-medium">Insights</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem className="before:absolute before:inset-x-3 before:top-0 before:h-px before:bg-sidebar-border">
+                <SidebarMenuButton asChild isActive={pathname === "/budgets"} size="lg" className="rounded-none px-3">
+                  <Link href="/budgets">
+                    <HugeiconsIcon icon={PieChart01Icon} className="size-4 shrink-0" />
+                    <span className="font-medium">Budgets</span>
                   </Link>
                 </SidebarMenuButton>
               </SidebarMenuItem>
@@ -145,8 +153,7 @@ function SidebarBody({ accounts, pathname }: { accounts: Account[]; pathname: st
                         <div className={`group/row relative flex items-center gap-1 px-3 py-3 transition-colors ${isActive ? "bg-sidebar-accent/10 before:absolute before:left-0 before:top-1/2 before:-translate-y-1/2 before:h-4 before:w-0.5 before:rounded-full before:bg-sidebar-primary" : "hover:bg-sidebar-accent/10"}`}>
                           <Link
                             href={`/account/${a.id}`}
-                            onPointerEnter={() => prefetchRecords(a.id)}
-                            onFocus={() => prefetchRecords(a.id)}
+                            {...prefetchOnHover(a.id)}
                             className="flex-1 flex items-center gap-2.5 min-w-0 text-left"
                           >
                             <div className="size-8 rounded-lg flex items-center justify-center shrink-0" style={{ background: `${a.color ?? "var(--muted-foreground)"}22` }}>
@@ -233,7 +240,8 @@ export function AccountSidebarList() {
       </div>
     );
   } else {
-    return null;
+    // Keep the header: Settings and Manage data are the only ways out of here.
+    content = <NoAccounts allArchived={accounts.length > 0} />;
   }
 
   // The resizable Panel (DashboardShell.tsx) already provides the correct,

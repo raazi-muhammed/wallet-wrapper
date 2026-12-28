@@ -12,6 +12,8 @@ const inter = Inter({
 const firaCode = Fira_Code({
   variable: "--font-fira-code",
   subsets: ["latin"],
+  // Only used for a few small figures, so it shouldn't compete with the first paint.
+  preload: false,
 });
 
 const fontDisplay = Mona_Sans({

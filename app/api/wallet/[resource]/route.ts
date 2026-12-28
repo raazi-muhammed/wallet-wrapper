@@ -37,7 +37,9 @@ const readers: Record<string, (token: string, p: Params) => Promise<unknown>> = 
 
 export async function GET(request: Request, { params }: { params: Promise<{ resource: string }> }) {
   const { resource } = await params;
-  const read = readers[resource];
+  // Own keys only: an inherited name such as "constructor" would otherwise be
+  // called with the token and could echo it back.
+  const read = Object.hasOwn(readers, resource) ? readers[resource] : undefined;
   if (!read) return Response.json({ error: `Unknown resource: ${resource}` }, { status: 404 });
 
   const token = await readToken();
@@ -47,6 +49,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ reso
     return Response.json(await read(token, new URL(request.url).searchParams));
   } catch (e) {
     if (axios.isAxiosError(e)) {
+      if (e.code === "ECONNABORTED" || e.code === "ETIMEDOUT") {
+        return Response.json({ error: "Wallet took too long to respond. Try again in a moment." }, { status: 504 });
+      }
       const data = e.response?.data as { error?: string; message?: string } | undefined;
       return Response.json({ error: data?.error ?? data?.message ?? e.message }, { status: e.response?.status ?? 502 });
     }

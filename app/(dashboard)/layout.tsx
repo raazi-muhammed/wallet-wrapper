@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { dehydrate, HydrationBoundary, QueryClient } from "@tanstack/react-query";
+import { defaultShouldDehydrateQuery, dehydrate, HydrationBoundary, QueryClient } from "@tanstack/react-query";
 import { DashboardProvider } from "@/app/components/DashboardProvider";
 import { DashboardShell } from "@/app/components/DashboardShell";
 import { maskToken, readToken, sessionKey } from "@/lib/session";
@@ -20,22 +20,27 @@ export default async function DashboardLayout({
   const token = await readToken();
   const session = token ? sessionKey(token) : "";
 
-  // Load what every dashboard page needs before sending the HTML, so the first
-  // paint has the sidebar and its data instead of skeletons. The layout isn't
-  // re-rendered on client navigations, so this runs once per page load. A
-  // failed fetch isn't sent; the client query retries it.
+  // Load the accounts before sending the HTML, so the first paint has the
+  // sidebar and its data instead of skeletons. Categories and labels are only
+  // needed by forms and secondary pages, so they start now but stream in
+  // afterwards rather than holding up the page. The layout isn't re-rendered on
+  // client navigations, so this runs once per page load. A failed fetch leaves
+  // it to the client query to try again.
   const queryClient = new QueryClient();
   if (token) {
-    await Promise.all([
-      queryClient.prefetchQuery({ queryKey: queryKeys.accounts(session), queryFn: () => fetchAccounts(token) }),
-      queryClient.prefetchQuery({ queryKey: queryKeys.categories(session), queryFn: () => fetchCategories(token) }),
-      queryClient.prefetchQuery({ queryKey: queryKeys.labels(session), queryFn: () => fetchLabels(token) }),
-    ]);
+    void queryClient.prefetchQuery({ queryKey: queryKeys.categories(session), queryFn: () => fetchCategories(token) });
+    void queryClient.prefetchQuery({ queryKey: queryKeys.labels(session), queryFn: () => fetchLabels(token) });
+    await queryClient.prefetchQuery({ queryKey: queryKeys.accounts(session), queryFn: () => fetchAccounts(token) });
   }
+
+  const state = dehydrate(queryClient, {
+    // Pending queries are sent as promises that resolve on the client.
+    shouldDehydrateQuery: (query) => defaultShouldDehydrateQuery(query) || query.state.status === "pending",
+  });
 
   return (
     <DashboardProvider session={session} maskedToken={token ? maskToken(token) : ""} storedSidebarWidth={storedSidebarWidth}>
-      <HydrationBoundary state={dehydrate(queryClient)}>
+      <HydrationBoundary state={state}>
         <DashboardShell sidebar={sidebar} detail={detail} />
       </HydrationBoundary>
     </DashboardProvider>

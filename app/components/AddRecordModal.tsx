@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef, type ReactNode } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { ArrowLeft01Icon, ArrowRight01Icon, Loading03Icon } from "@hugeicons/core-free-icons";
+import { ArrowDown01Icon, ArrowLeft01Icon, ArrowRight01Icon, Loading03Icon } from "@hugeicons/core-free-icons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -421,11 +421,14 @@ export function CategorySelect({
 }) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
+  const [closedGroups, setClosedGroups] = useState<ReadonlySet<string>>(new Set());
   const inputRef = useRef<HTMLInputElement>(null);
 
   const selected = categories.find((c) => c.id === value);
 
-  const filtered = search.trim()
+  // Matches are always shown, even in a group that was closed.
+  const searching = !!search.trim();
+  const filtered = searching
     ? categories.filter((c) => c.name.toLowerCase().includes(search.toLowerCase()))
     : categories;
 
@@ -442,6 +445,14 @@ export function CategorySelect({
     } else {
       ungrouped.push(c);
     }
+  }
+
+  function toggleGroup(name: string) {
+    setClosedGroups((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(name)) next.add(name);
+      return next;
+    });
   }
 
   function select(id: string) {
@@ -494,13 +505,25 @@ export function CategorySelect({
           />
         </div>
         <div className="overflow-y-auto flex-1 min-h-0" onWheel={(e) => e.stopPropagation()}>
-          {[...groups.entries()].map(([groupName, { items }]) => (
+          {[...groups.entries()].map(([groupName, { items }]) => {
+            const groupOpen = searching || !closedGroups.has(groupName);
+            return (
             <div key={groupName}>
-              <div className="flex items-center gap-2 px-3 pt-3 pb-1">
-                <span className="text-xs font-semibold text-muted uppercase tracking-wider">{groupName}</span>
-                <div className="flex-1 h-px bg-border" />
-              </div>
-              {items.map((c) => {
+              <button
+                type="button"
+                onClick={() => toggleGroup(groupName)}
+                disabled={searching}
+                aria-expanded={groupOpen}
+                className="group w-full flex items-center gap-2 px-3 pt-3 pb-1 text-left text-muted enabled:hover:text-foreground transition-colors"
+              >
+                <span className="text-xs font-semibold uppercase tracking-wider">{groupName}</span>
+                <span className="flex-1 h-px bg-border" />
+                <HugeiconsIcon
+                  icon={ArrowDown01Icon}
+                  className="size-4 shrink-0 transition-transform group-aria-[expanded=false]:-rotate-90 group-disabled:hidden"
+                />
+              </button>
+              {groupOpen && items.map((c) => {
                 const icon = getCategoryIcon(c.name, groupName);
                 const color = c.color ?? "#888";
                 return (
@@ -518,7 +541,8 @@ export function CategorySelect({
                 );
               })}
             </div>
-          ))}
+            );
+          })}
           {ungrouped.map((c) => {
             const icon = getCategoryIcon(c.name);
             const color = c.color ?? "#888";

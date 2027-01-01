@@ -16,6 +16,7 @@ import { AccountSelect, CategorySelect, LabelSelect } from "./Pickers";
 import { RECORD_STATES, recordDeleteGroup } from "@/lib/records";
 import { formatMoney } from "@/lib/format";
 import { ErrorBox, FormActions, unwrap } from "./EditControls";
+import { cn } from "@/lib/utils";
 import { useDashboard } from "./DashboardProvider";
 
 type EditableState = (typeof RECORD_STATES)[number]["id"];
@@ -136,7 +137,9 @@ function BulkEditModal({ session, records, accounts, isOpen, onClose, onSuccess 
 
 // ── Selection bar ─────────────────────────────────────────────────────────────
 
-export function BulkActionBar({ session, selected, accounts, onSelectAll, onClear, onDone }: {
+export function BulkActionBar({ open, session, selected, accounts, onSelectAll, onClear, onDone }: {
+  /** False while the bar animates out. */
+  open: boolean;
   session: string;
   selected: WalletRecord[];
   accounts: Account[];
@@ -176,7 +179,13 @@ export function BulkActionBar({ session, selected, accounts, onSelectAll, onClea
 
   return (
     <>
-      <div className="material-popover sticky bottom-4 z-20 flex animate-in flex-wrap items-center gap-2 rounded-2xl p-2 pl-4 duration-300 ease-spring fade-in-0 slide-in-from-bottom-4">
+      <div
+        inert={!open}
+        className={cn(
+          "material-popover sticky bottom-4 z-20 flex flex-wrap items-center gap-2 rounded-2xl p-2 pl-4 transition-[opacity,translate] ease-spring starting:opacity-0 motion-safe:starting:translate-y-4",
+          open ? "duration-300" : "opacity-0 duration-200 motion-safe:translate-y-4"
+        )}
+      >
         <div className="mr-auto flex min-w-0 flex-col">
           <span className="text-sm font-semibold tabular-nums">{count} selected</span>
           {totals.size > 0 && (

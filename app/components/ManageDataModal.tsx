@@ -497,7 +497,7 @@ export function ManageDataModal({ open, onOpenChange }: { open: boolean; onOpenC
       {detail ? (
         <div
           key={detail.kind}
-          className="flex min-h-0 flex-1 animate-in flex-col duration-300 ease-spring fade-in-0 slide-in-from-right-8 max-md:h-[75dvh]"
+          className="flex min-h-0 flex-1 transition-none animate-in flex-col duration-300 ease-spring fade-in-0 slide-in-from-right-8 max-md:h-[75dvh]"
         >
           <div className="shrink-0 px-3 pb-2">
             <Button variant="ghost" size="sm" className="text-tint" onClick={back}>
@@ -529,7 +529,7 @@ export function ManageDataModal({ open, onOpenChange }: { open: boolean; onOpenC
           onValueChange={(v) => setTab(v as Tab)}
           className={cn(
             "flex min-h-0 flex-1 flex-col max-md:h-[75dvh]",
-            returned && "animate-in duration-300 ease-spring fade-in-0 slide-in-from-left-8"
+            returned && "transition-none animate-in duration-300 ease-spring fade-in-0 slide-in-from-left-8"
           )}
         >
           <div className="shrink-0 px-5 pb-4">

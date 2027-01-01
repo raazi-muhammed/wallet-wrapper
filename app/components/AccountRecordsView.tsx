@@ -112,7 +112,7 @@ function StatusBadge({ record }: { record: WalletRecord }) {
           title={locked ? "Status of paired transfers can't be changed" : `Status: ${state ?? "unknown"}`}
           aria-label="Change status"
           className={cn(
-            "touch-target absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-full ring-2 ring-card outline-none transition-[scale] duration-200 focus-visible:ring-ring enabled:hover:scale-120 enabled:active:scale-95 motion-reduce:transition-none",
+            "touch-target absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-full ring-2 ring-card outline-none transition-[scale] duration-200 focus-visible:ring-ring motion-safe:enabled:hover:scale-120 motion-safe:enabled:active:scale-95 motion-reduce:enabled:active:opacity-70 motion-reduce:transition-none",
             state === "reconciled" ? "bg-primary text-primary-foreground" :
             state === "cleared" ? "bg-success text-card" :
             "border-[1.5px] border-muted-foreground bg-card"
@@ -430,6 +430,7 @@ export function AccountRecordsView({ accountId }: { accountId?: string }) {
   const shownEditing = useLastPresent(editingRecord);
   const shownDuplicating = useLastPresent(duplicatingRecord);
   const shownEditingAccount = useLastPresent(editingAccount || null);
+  const shownSelectedIds = useLastPresent(selectedIds);
 
   useIdlePreload(preloadRecordModals);
 
@@ -495,7 +496,7 @@ export function AccountRecordsView({ accountId }: { accountId?: string }) {
     accountId === undefined
       ? "All Accounts"
       : currentAccount?.name ?? "Records";
-  const selectedRecords = selectedIds ? displayedRecords.filter((r) => selectedIds.has(r.id)) : [];
+  const selectedRecords = shownSelectedIds ? displayedRecords.filter((r) => shownSelectedIds.has(r.id)) : [];
 
   const initialLoading = !tokenReady || (!!session && (accountsLoading || recordsInitialLoading) && activeAccounts.length === 0);
   // Only while there's nothing to show for the current account or query —
@@ -618,8 +619,9 @@ export function AccountRecordsView({ accountId }: { accountId?: string }) {
       {/* The list on screen is still useful, but it's incomplete or out of date. */}
       {!showRecordsSkeleton && listError && displayedRecords.length > 0 && <ErrorBox error={listError} onRetry={retryList} />}
 
-      {selectedIds && (
+      {shownSelectedIds && (
         <BulkActionBar
+          open={!!selectedIds}
           session={session}
           selected={selectedRecords}
           accounts={accounts}

@@ -25,7 +25,7 @@ const PopoverContent = React.forwardRef<
       onWheel={(e) => { onWheel?.(e); e.stopPropagation() }}
       onTouchMove={(e) => { onTouchMove?.(e); e.stopPropagation() }}
       className={cn(
-        "material-popover pointer-events-auto z-50 w-72 max-w-[calc(100vw-1rem)] max-h-(--radix-popover-content-available-height) origin-(--radix-popover-content-transform-origin) overflow-y-auto rounded-xl p-4 text-popover-foreground outline-none data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-90 data-[state=open]:blur-in-[4px] data-[state=open]:duration-300 data-[state=open]:ease-spring data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=closed]:blur-out-[4px] data-[state=closed]:duration-150",
+        "material-popover pointer-events-auto z-50 w-72 max-w-[calc(100vw-1rem)] max-h-(--radix-popover-content-available-height) origin-(--radix-popover-content-transform-origin) overflow-y-auto rounded-xl p-4 text-popover-foreground outline-none transition-none data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-90 data-[state=open]:blur-in-[4px] data-[state=open]:duration-200 data-[state=open]:ease-spring data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=closed]:blur-out-[4px] data-[state=closed]:duration-150",
         className
       )}
       {...props}

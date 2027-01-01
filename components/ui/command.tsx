@@ -49,7 +49,9 @@ function CommandDialog({
   return (
     <Dialog {...props}>
       <DialogContent
-        className={cn("bg-popover top-[14dvh] max-w-xl translate-y-0", className)}
+        // Opened from the keyboard many times a day, so it's much quicker and subtler than other dialogs.
+        className={cn("bg-popover top-[14dvh] max-w-xl translate-y-0 data-[state=open]:zoom-in-98 data-[state=open]:duration-150 data-[state=closed]:zoom-out-98 data-[state=closed]:duration-100", className)}
+        overlayClassName="data-[state=open]:duration-150 data-[state=closed]:duration-100"
         showCloseButton={showCloseButton}
       >
         <DialogHeader className="sr-only">

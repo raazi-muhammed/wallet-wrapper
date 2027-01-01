@@ -3,7 +3,7 @@
 import { useState, useEffect, useId, useRef, type ReactNode } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Add01Icon, ArrowLeft01Icon, ArrowLeftRightIcon, ArrowRight01Icon, MinusSignIcon } from "@hugeicons/core-free-icons";
+import { Add01Icon, ArrowLeft01Icon, ArrowLeftRightIcon, ArrowRight01Icon, MinusSignIcon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
@@ -369,7 +369,7 @@ function Suggestions({ loading, onMouseDown, children }: {
     <div
       onMouseDown={onMouseDown}
       data-vaul-no-drag=""
-      className="material-popover absolute inset-x-0 top-full z-50 mt-1.5 flex max-h-72 origin-top animate-in flex-col overflow-y-auto rounded-xl p-1.5 duration-200 ease-spring fade-in-0 zoom-in-95"
+      className="material-popover absolute inset-x-0 top-full z-50 mt-1.5 flex max-h-72 flex-col overflow-y-auto rounded-xl p-1.5"
     >
       {loading && (
         <div role="status" className="flex items-center gap-2 px-2.5 py-2 text-sm text-muted-foreground">
@@ -383,6 +383,16 @@ function Suggestions({ loading, onMouseDown, children }: {
 }
 
 const SUGGESTION_BUTTON = "min-w-0 flex-1 rounded-md px-2.5 py-2 text-left text-sm outline-none transition-colors hover:bg-accent focus-visible:bg-accent active:bg-accent active:duration-0";
+
+/** Replaces a button's label for a moment after its save went through. */
+function AddedLabel() {
+  return (
+    <span className="inline-flex items-center gap-1.5 transition-none animate-in duration-200 ease-spring fade-in-0 zoom-in-95">
+      <HugeiconsIcon icon={Tick02Icon} />
+      Added
+    </span>
+  );
+}
 
 function RecordForm({
   mode,
@@ -444,6 +454,13 @@ function RecordForm({
   const [showPayerSuggestions, setShowPayerSuggestions] = useState(false);
   const [debouncedPayer, setDebouncedPayer] = useState(payer);
   const payerBlurTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The button that just saved a record while keeping the form open; it confirms for a moment.
+  const [added, setAdded] = useState<"another" | "sameDate" | null>(null);
+  useEffect(() => {
+    if (!added) return;
+    const t = setTimeout(() => setAdded(null), 1500);
+    return () => clearTimeout(t);
+  }, [added]);
 
   const selectedAccount = accounts.find((a) => a.id === accountId);
   const currencyCode = selectedAccount?.balance.currencyCode ?? initialRecord?.amount.currencyCode ?? "INR";
@@ -666,9 +683,11 @@ function RecordForm({
       onSaved();
       if (addAnother === "sameDate") {
         setAmount(undefined); setAmountExpr(null); setNote(""); setPayer(""); setCategoryId(""); setLabelIds([]); setPlaceName(""); setPlaceAddress("");
+        setAdded("sameDate");
       } else if (addAnother) {
         setAmount(undefined); setAmountExpr(null); setNote(""); setPayer(""); setCategoryId(""); setLabelIds([]); setPlaceName(""); setPlaceAddress("");
         setRecordDate(new Date());
+        setAdded("another");
       } else {
         onDone();
       }
@@ -676,6 +695,7 @@ function RecordForm({
   });
 
   function submit(addAnother: boolean | "sameDate") {
+    setAdded(null);
     resetSubmitError();
     runSubmit(addAnother);
   }
@@ -941,14 +961,15 @@ function RecordForm({
         <div className="flex flex-col gap-2 sm:flex-row">
           {mode === "add" && (
             <div className="grid grid-cols-2 gap-2 sm:contents">
-              <Button variant="secondary" className="sm:flex-1" onClick={() => submit(true)} disabled={!canSubmit || submitting}>
-                Add another
+              <Button variant="secondary" className={cn("sm:flex-1", added === "another" && "disabled:opacity-100")} onClick={() => submit(true)} disabled={!canSubmit || submitting}>
+                {added === "another" ? <AddedLabel /> : "Add another"}
               </Button>
-              <Button variant="secondary" className="sm:flex-1" onClick={() => submit("sameDate")} disabled={!canSubmit || submitting}>
-                Add, keep date
+              <Button variant="secondary" className={cn("sm:flex-1", added === "sameDate" && "disabled:opacity-100")} onClick={() => submit("sameDate")} disabled={!canSubmit || submitting}>
+                {added === "sameDate" ? <AddedLabel /> : "Add, keep date"}
               </Button>
             </div>
           )}
+          <span role="status" className="sr-only">{added ? "Record added" : ""}</span>
           <Button className="sm:flex-1" onClick={() => submit(false)} disabled={!canSubmit || submitting}>
             {submitting && <Spinner data-icon="inline-start" />}
             {submitting ? "Saving…" : mode === "edit" ? "Save changes" : "Add record"}

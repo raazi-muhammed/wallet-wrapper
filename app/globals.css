@@ -351,6 +351,21 @@
   }
 }
 
+/* Toggling the sidebar (not dragging it) slides it out to the left while the
+   page widens. Its content keeps its open width, so nothing in it rewraps. */
+@media (min-width: 768px) and (prefers-reduced-motion: no-preference) {
+  [data-sidebar-toggling] > :is(#sidebar-panel, #detail-panel) {
+    transition: flex-grow 200ms var(--ease-spring);
+  }
+  [data-sidebar-toggling] > #sidebar-panel > div {
+    overflow: hidden !important;
+  }
+  [data-sidebar-toggling] > #sidebar-panel > div > * {
+    width: var(--sidebar-open-width);
+    margin-left: calc(100% - var(--sidebar-open-width));
+  }
+}
+
 /* On phones, opening a page pushes it in from the right and going back brings
    the account list in from the left. Off until the first navigation, so the
    initial load doesn't move. */
@@ -374,6 +389,27 @@
   from {
     transform: translateX(-20%);
     opacity: 0;
+  }
+}
+
+/* Connecting a wallet: the dashboard eases in where the form was. */
+[data-connected="true"] :is(#sidebar-panel, #detail-panel) {
+  animation: connected-in 400ms var(--ease-spring) backwards;
+}
+[data-connected="true"] #detail-panel {
+  animation-delay: 60ms;
+}
+
+@keyframes connected-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-connected="true"] :is(#sidebar-panel, #detail-panel) {
+    animation-name: sheet-fade-in;
   }
 }
 

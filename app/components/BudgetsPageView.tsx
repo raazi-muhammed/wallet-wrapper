@@ -7,6 +7,7 @@ import { formatMoney } from "@/lib/format";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Budget } from "../actions";
 import { BackButton } from "./BackButton";
+import { SidebarToggle } from "./SidebarToggle";
 import { TokenConnectForm } from "./TokenConnectForm";
 import { useDashboard } from "./DashboardProvider";
 import { ErrorBox, UsageBar, usageTextColor } from "./EditControls";
@@ -112,6 +113,7 @@ export function BudgetsPageView() {
     <div className="px-4 sm:px-6 py-6 space-y-4">
       <h2 className="flex items-center gap-2 font-display text-base font-semibold text-foreground">
         <BackButton />
+        <SidebarToggle />
         Budgets
       </h2>
       {error && <ErrorBox error={error} onRetry={() => void refetch()} />}

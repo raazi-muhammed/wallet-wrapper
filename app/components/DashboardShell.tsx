@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import { SidebarProvider } from "@/components/ui/sidebar";
+import { usePanelRef, type PanelSize } from "react-resizable-panels";
+import { SidebarProvider, useSidebar } from "@/components/ui/sidebar";
 import {
   ResizablePanelGroup,
   ResizablePanel,
@@ -24,13 +25,34 @@ import {
 // visibility is toggled via the `data-hidden` attribute + globals.css rather
 // than not rendering a Panel at all, since Panel/Separator must stay true DOM
 // children of the Group for its resize-drag logic to work.
+//
+// On desktop the sidebar also collapses: SidebarProvider owns the open state
+// (⌘B / Ctrl+B, SidebarTrigger, the `sidebar_state` cookie) and the panel
+// follows it. Dragging the handle past the minimum width collapses it too.
 export function DashboardShell({
+  defaultSidebarOpen,
+  ...panes
+}: {
+  sidebar: React.ReactNode;
+  detail: React.ReactNode;
+  /** From the `sidebar_state` cookie, read by the (server) dashboard layout. */
+  defaultSidebarOpen: boolean;
+}) {
+  return (
+    <SidebarProvider defaultOpen={defaultSidebarOpen}>
+      <DashboardPanels {...panes} />
+    </SidebarProvider>
+  );
+}
+
+function DashboardPanels({
   sidebar,
   detail,
 }: {
   sidebar: React.ReactNode;
   detail: React.ReactNode;
 }) {
+  const { open, setOpen, isMobile } = useSidebar();
   const { session, tokenReady, sidebarWidthPx, setSidebarWidthPx } = useDashboard();
   const needsConnect = tokenReady && !session;
   const isDetailActive = usePathname() !== "/" || needsConnect;
@@ -41,9 +63,33 @@ export function DashboardShell({
   // size and the "reset to this size" hint racing each other), which
   // produces a "snaps to a fixed width instead of tracking the drag" symptom.
   const [initialSidebarWidthPx] = useState(() => sidebarWidthPx);
+  const [initialOpen] = useState(open);
+
+  const sidebarPanelRef = usePanelRef();
+  // The width to reopen at. Not the panel's own `expand()`: it only knows a
+  // width if the panel was collapsed since the page loaded.
+  const openWidthPx = useRef(sidebarWidthPx);
+
+  useEffect(() => {
+    const panel = sidebarPanelRef.current;
+    if (!panel || panel.isCollapsed() === !open) return;
+    if (open) panel.resize(`${openWidthPx.current}px`);
+    else panel.collapse();
+  }, [open, sidebarPanelRef]);
+
+  const handleSidebarResize = (size: PanelSize) => {
+    // On phones the width comes from globals.css, not from the user.
+    if (isMobile) return;
+    const collapsed = sidebarPanelRef.current?.isCollapsed() ?? false;
+    // Collapsed or reopened by the handle rather than a toggle.
+    if (collapsed === open) setOpen(!collapsed);
+    if (collapsed) return;
+    openWidthPx.current = size.inPixels;
+    setSidebarWidthPx(size.inPixels);
+  };
 
   return (
-    <SidebarProvider>
+    <>
       {/* Group is pinned to the viewport height and clips at its edge; each
           Panel's own inner div (react-resizable-panels applies `overflow:
           auto` there by default) is what actually scrolls, independently of
@@ -58,21 +104,29 @@ export function DashboardShell({
           data-hidden={isDetailActive ? "true" : "false"}
           // A pixel `defaultSize` is rendered as a fixed flex-basis, so the
           // server sends the same width the client hydrates with.
-          defaultSize={`${initialSidebarWidthPx}px`}
+          defaultSize={initialOpen ? `${initialSidebarWidthPx}px` : "0px"}
           minSize={`${SIDEBAR_PX_MIN}px`}
           maxSize={`${SIDEBAR_PX_MAX}px`}
+          collapsible
+          panelRef={sidebarPanelRef}
+          // Still mounted while collapsed, for the ⌘K search, but out of reach of Tab.
+          inert={!open && !isMobile}
           groupResizeBehavior="preserve-pixel-size"
-          onResize={(size) => setSidebarWidthPx(size.inPixels)}
+          onResize={handleSidebarResize}
         >
           {sidebar}
         </ResizablePanel>
-        <ResizableHandle className="hidden md:flex after:bg-transparent" />
+        <ResizableHandle
+          className="hidden md:flex after:bg-transparent"
+          // Double-click resets to `defaultSize`, which is 0 if the page loaded collapsed.
+          disableDoubleClick={!initialOpen}
+        />
         <ResizablePanel id="detail-panel" data-hidden={isDetailActive ? "false" : "true"}>
           {/* A size container: the pane can be far narrower than the window, so
               the views in it lay out by its width (`@xl:`), not the screen's. */}
           <main className="@container">{detail}</main>
         </ResizablePanel>
       </ResizablePanelGroup>
-    </SidebarProvider>
+    </>
   );
 }

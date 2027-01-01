@@ -16,7 +16,10 @@ export default async function DashboardLayout({
   // `children` (the implicit slot) is intentionally never rendered here —
   // all real UI lives in the `@sidebar`/`@detail` slots. See ./page.tsx and
   // ./default.tsx, both of which return null.
-  const storedSidebarWidth = (await cookies()).get("wallet_sidebar_px")?.value;
+  const cookieStore = await cookies();
+  const storedSidebarWidth = cookieStore.get("wallet_sidebar_px")?.value;
+  // Written by SidebarProvider (components/ui/sidebar.tsx) on every toggle.
+  const sidebarOpen = cookieStore.get("sidebar_state")?.value !== "false";
   const token = await readToken();
   const session = token ? sessionKey(token) : "";
 
@@ -41,7 +44,7 @@ export default async function DashboardLayout({
   return (
     <DashboardProvider session={session} maskedToken={token ? maskToken(token) : ""} storedSidebarWidth={storedSidebarWidth}>
       <HydrationBoundary state={state}>
-        <DashboardShell sidebar={sidebar} detail={detail} />
+        <DashboardShell sidebar={sidebar} detail={detail} defaultSidebarOpen={sidebarOpen} />
       </HydrationBoundary>
     </DashboardProvider>
   );

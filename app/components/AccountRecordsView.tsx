@@ -28,6 +28,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { BackButton } from "./BackButton";
+import { SidebarToggle } from "./SidebarToggle";
 import { TokenConnectForm } from "./TokenConnectForm";
 import { useDashboard, useDashboardSearch } from "./DashboardProvider";
 
@@ -521,6 +522,7 @@ export function AccountRecordsView({ accountId }: { accountId?: string }) {
     return (
       <div className="px-4 sm:px-6 py-6 space-y-4">
         <BackButton />
+        <SidebarToggle />
         {error ? <ErrorBox error={error} /> : <NoAccounts allArchived={accounts.length > 0} />}
       </div>
     );
@@ -532,6 +534,7 @@ export function AccountRecordsView({ accountId }: { accountId?: string }) {
         <div className="min-w-0 max-w-full">
           <h2 className="flex items-center gap-2 font-display text-xl font-semibold text-foreground">
             <BackButton />
+            <SidebarToggle />
             <span className="truncate">{selectedAccountName}</span>
             {currentAccount && (
               <button

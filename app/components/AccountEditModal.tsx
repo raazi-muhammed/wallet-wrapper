@@ -2,13 +2,14 @@
 
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { Button } from "@/components/ui/button";
+import { Field, FieldDescription, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { ModalTemplate } from "@/templates/modal-template";
 import { patchAccounts } from "../actions";
 import type { Account, WalletColor } from "../actions";
 import type { PatchAccountItem } from "@/lib/wallet-client";
-import { ColorPicker, ErrorBox, FieldLabel, ToggleRow, unwrap } from "./EditControls";
+import { ColorPicker, ErrorBox, FormActions, ToggleRow, unwrap } from "./EditControls";
 import { useDashboard } from "./DashboardProvider";
 
 /** Account fields the API accepts on PATCH. Type and currency are fixed at creation. */
@@ -45,50 +46,50 @@ export function AccountForm({ account, onDone, onCancel }: {
   });
 
   return (
-    <div className="space-y-4">
-      <div>
-        <FieldLabel>Name</FieldLabel>
-        <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} className="rounded-lg" />
-      </div>
+    <FieldGroup>
+      <Field>
+        <FieldLabel htmlFor="account-name">Name</FieldLabel>
+        <Input id="account-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} />
+      </Field>
 
-      <div>
-        <FieldLabel>Colour</FieldLabel>
+      <FieldSet>
+        <FieldLegend variant="label">Colour</FieldLegend>
         <ColorPicker value={color} currentHex={account.color} onChange={setColor} />
-      </div>
+      </FieldSet>
 
-      <div>
-        <FieldLabel>Initial balance ({account.balance.currencyCode})</FieldLabel>
+      <Field>
+        <FieldLabel htmlFor="account-balance">Initial balance ({account.balance.currencyCode})</FieldLabel>
         <Input
+          id="account-balance"
           type="number"
           step="0.01"
           value={initialBalance}
           onChange={(e) => setInitialBalance(e.target.value)}
-          className="rounded-lg"
         />
-      </div>
+      </Field>
 
-      <div>
-        <FieldLabel>Bank account number / IBAN</FieldLabel>
-        <Input
-          value={bankAccountNumber}
-          onChange={(e) => { setBankAccountNumber(e.target.value); setClearBankNumber(false); }}
-          maxLength={80}
-          placeholder={account.bankAccountNumber ? `Current: ${account.bankAccountNumber}` : "Not set"}
-          className="rounded-lg"
-          disabled={clearBankNumber}
-        />
-        {account.bankAccountNumber && (
-          <button
-            type="button"
-            onClick={() => { setClearBankNumber((v) => !v); setBankAccountNumber(""); }}
-            className="text-xs text-muted hover:text-foreground mt-1 pl-3"
-          >
-            {clearBankNumber ? "Keep current number" : "Remove number"}
-          </button>
-        )}
-      </div>
+      <Field data-disabled={clearBankNumber}>
+        <FieldLabel htmlFor="account-number">Bank account number / IBAN</FieldLabel>
+        <InputGroup>
+          <InputGroupInput
+            id="account-number"
+            value={bankAccountNumber}
+            onChange={(e) => { setBankAccountNumber(e.target.value); setClearBankNumber(false); }}
+            maxLength={80}
+            placeholder={clearBankNumber ? "Will be removed" : account.bankAccountNumber ? `Current: ${account.bankAccountNumber}` : "Not set"}
+            disabled={clearBankNumber}
+          />
+          {account.bankAccountNumber && (
+            <InputGroupAddon align="inline-end">
+              <InputGroupButton onClick={() => { setClearBankNumber((v) => !v); setBankAccountNumber(""); }}>
+                {clearBankNumber ? "Keep" : "Remove"}
+              </InputGroupButton>
+            </InputGroupAddon>
+          )}
+        </InputGroup>
+      </Field>
 
-      <div className="space-y-2">
+      <div className="flex flex-col gap-2">
         <ToggleRow
           label="Exclude from statistics"
           checked={excludeFromStats}
@@ -102,19 +103,13 @@ export function AccountForm({ account, onDone, onCancel }: {
         />
       </div>
 
-      <p className="text-xs text-muted pl-3">
+      <FieldDescription>
         Type ({account.accountType.replace(/([A-Z])/g, " $1").trim()}) and currency ({account.balance.currencyCode}) can&apos;t be changed after creation.
-      </p>
+      </FieldDescription>
 
       <ErrorBox error={error} />
-
-      <div className="grid grid-cols-2 gap-2">
-        <Button variant="card" onClick={onCancel}>Cancel</Button>
-        <Button onClick={() => save()} disabled={isPending || !name.trim()}>
-          {isPending ? "Saving…" : "Save changes"}
-        </Button>
-      </div>
-    </div>
+      <FormActions onCancel={onCancel} onSave={() => save()} pending={isPending} disabled={!name.trim()} />
+    </FieldGroup>
   );
 }
 
@@ -128,7 +123,6 @@ export function AccountEditModal({ account, isOpen, onClose }: {
       open={isOpen}
       onOpenChange={(o) => { if (!o) onClose(); }}
       title="Edit account"
-      bodyClassName="px-4 sm:px-6 pb-5"
     >
       <AccountForm account={account} onDone={onClose} onCancel={onClose} />
     </ModalTemplate>

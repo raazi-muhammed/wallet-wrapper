@@ -2,39 +2,53 @@
 
 import { useState, useTransition } from "react";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { CircleDashedIcon } from "@hugeicons/core-free-icons";
+import { Wallet01Icon } from "@hugeicons/core-free-icons";
+import { Button } from "@/components/ui/button";
+import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Spinner } from "@/components/ui/spinner";
 
 export function TokenConnectForm({ onSave }: { onSave: (t: string) => Promise<void> }) {
   const [draft, setDraft] = useState("");
   // Saving round-trips to the server, which sets the cookie and sends back the dashboard.
   const [connecting, startConnecting] = useTransition();
-  const save = () => startConnecting(() => onSave(draft));
 
   return (
-    <div className="flex flex-col items-center justify-center px-4 py-24 gap-6">
-      <div className="flex flex-col items-center gap-3 text-center">
-        <HugeiconsIcon icon={CircleDashedIcon} className="size-10 text-muted" />
-        <p className="text-foreground font-medium">Connect your Wallet</p>
-        <p className="text-muted text-sm">Paste your Bearer token below to get started.</p>
+    <form
+      className="mx-auto flex min-h-[80dvh] w-full max-w-sm flex-col justify-center gap-8 px-5 py-12"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (draft && !connecting) startConnecting(() => onSave(draft));
+      }}
+    >
+      <div className="flex flex-col items-center gap-4 text-center">
+        <span className="flex size-18 items-center justify-center rounded-3xl bg-primary text-primary-foreground shadow-lg">
+          <HugeiconsIcon icon={Wallet01Icon} className="size-9" />
+        </span>
+        <div className="flex flex-col gap-1.5">
+          <h1 className="text-3xl font-bold">Connect your Wallet</h1>
+          <p className="text-base text-muted-foreground">See your accounts, budgets and planned payments in one place.</p>
+        </div>
       </div>
-      <div className="w-full max-w-sm space-y-3">
-        <input
-          type="password"
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && draft && !connecting && save()}
-          placeholder="Paste your Bearer token…"
-          autoFocus
-          className="w-full rounded-lg border border-border bg-background text-foreground placeholder:text-muted px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent"
-        />
-        <button
-          onClick={save}
-          disabled={!draft || connecting}
-          className="w-full py-2 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 disabled:opacity-40 transition-colors"
-        >
+      <FieldGroup>
+        <Field>
+          <FieldLabel htmlFor="wallet-token">API token</FieldLabel>
+          <Input
+            id="wallet-token"
+            type="password"
+            autoComplete="off"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            placeholder="Paste your bearer token"
+            autoFocus
+          />
+          <FieldDescription>It&apos;s kept in a cookie that page scripts can&apos;t read.</FieldDescription>
+        </Field>
+        <Button type="submit" size="lg" disabled={!draft || connecting}>
+          {connecting && <Spinner data-icon="inline-start" />}
           {connecting ? "Connecting…" : "Connect"}
-        </button>
-      </div>
-    </div>
+        </Button>
+      </FieldGroup>
+    </form>
   );
 }

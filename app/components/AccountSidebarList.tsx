@@ -8,7 +8,6 @@ import Link from "next/link";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   Calendar03Icon,
-  ChevronRightIcon,
   Database01Icon,
   LayoutListIcon,
   PieChart01Icon,
@@ -30,8 +29,11 @@ import { accountsQuery, statsQuery } from "@/hooks/use-wallet-data";
 import { useHoverPrefetch } from "@/hooks/use-hover-prefetch";
 import { useIdlePreload } from "@/hooks/use-idle-preload";
 import type { Account } from "../actions";
-import { getAccountIcon } from "@/lib/utils";
+import { cn, getAccountIcon } from "@/lib/utils";
+import { useScrolledPast } from "@/hooks/use-scrolled-past";
+import { IconTile } from "./IconTile";
 import { useDashboard } from "./DashboardProvider";
+import { SidebarToggle } from "./SidebarToggle";
 import { SettingsPopover } from "./SettingsPopover";
 import { AccountSearch } from "./AccountSearch";
 import { ErrorBox, NoAccounts } from "./EditControls";
@@ -39,44 +41,29 @@ import { formatMoney } from "@/lib/format";
 
 const NO_ACCOUNTS: Account[] = [];
 
+const NAV_ITEMS = [
+  { href: "/records", label: "All Accounts", icon: LayoutListIcon },
+  { href: "/insights", label: "Insights", icon: SparklesIcon },
+  { href: "/budgets", label: "Budgets", icon: PieChart01Icon },
+  { href: "/planned", label: "Planned Payments", icon: Calendar03Icon },
+];
+
 function SidebarSkeleton() {
   return (
-    <>
-      <SidebarContent className="pt-1 pb-4">
-        <SidebarGroup className="px-4 pt-0">
-          <SidebarGroupContent>
-            <SidebarMenu>
-              <SidebarMenuItem>
-                <div className="px-2 py-1.5">
-                  <Skeleton className="h-9 w-full rounded-lg" />
-                </div>
-              </SidebarMenuItem>
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-        <SidebarGroup className="px-4 pt-0">
-          <SidebarGroupLabel>
-            <Skeleton className="h-2.5 w-16" />
-          </SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {[...Array(4)].map((_, i) => (
-                <SidebarMenuItem key={i}>
-                  <div className="flex items-center gap-2 px-2 py-2">
-                    <Skeleton className="size-4 rounded-full shrink-0" />
-                    <div className="flex-1 space-y-1.5">
-                      <Skeleton className="h-3.5 w-3/4" />
-                      <Skeleton className="h-3 w-1/2" />
-                    </div>
-                    <Skeleton className="h-3 w-4 shrink-0" />
-                  </div>
-                </SidebarMenuItem>
-              ))}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-      </SidebarContent>
-    </>
+    <SidebarGroup className="gap-1 px-3">
+      {[...Array(4)].map((_, i) => <Skeleton key={i} className="h-9 rounded-lg" />)}
+      <div className="flex flex-col gap-3 px-2.5 pt-6">
+        {[...Array(5)].map((_, i) => (
+          <div key={i} className="flex items-center gap-2.5">
+            <Skeleton className="size-9 shrink-0 rounded-lg" />
+            <div className="flex flex-1 flex-col gap-1.5">
+              <Skeleton className="h-3.5 w-3/4" />
+              <Skeleton className="h-3 w-1/2" />
+            </div>
+          </div>
+        ))}
+      </div>
+    </SidebarGroup>
   );
 }
 
@@ -96,90 +83,50 @@ function SidebarBody({ accounts, pathname }: { accounts: Account[]; pathname: st
 
   return (
     <>
-      <SidebarContent className="pt-1 pb-4">
-        <SidebarGroup className="px-4 pt-0">
+      <SidebarGroup className="px-3 py-0">
+        <SidebarGroupContent>
+          <SidebarMenu className="gap-0.5">
+            {NAV_ITEMS.map(({ href, label, icon }) => (
+              <SidebarMenuItem key={href}>
+                <SidebarMenuButton asChild isActive={pathname === href || (pathname === "/" && href === "/records")}>
+                  <Link href={href} {...(href === "/records" ? prefetchOnHover() : undefined)}>
+                    <HugeiconsIcon icon={icon} className="text-tint" />
+                    <span>{label}</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            ))}
+          </SidebarMenu>
+        </SidebarGroupContent>
+      </SidebarGroup>
+
+      {groupedAccounts.map(([type, accs]) => (
+        <SidebarGroup key={type} className="px-3 py-0">
+          <SidebarGroupLabel className="px-2.5">{type.replace(/([A-Z])/g, " $1").trim()}</SidebarGroupLabel>
           <SidebarGroupContent>
-            <SidebarMenu className="gap-0 rounded-lg overflow-hidden bg-card">
-              <SidebarMenuItem>
-                <SidebarMenuButton asChild isActive={pathname === "/" || pathname === "/records"} size="lg" className="rounded-none px-3">
-                  <Link href="/records" {...prefetchOnHover()}>
-                    <HugeiconsIcon icon={LayoutListIcon} className="size-4 shrink-0" />
-                    <span className="font-medium">All Accounts</span>
-                  </Link>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-              <SidebarMenuItem className="before:absolute before:inset-x-3 before:top-0 before:h-px before:bg-sidebar-border">
-                <SidebarMenuButton asChild isActive={pathname === "/insights"} size="lg" className="rounded-none px-3">
-                  <Link href="/insights">
-                    <HugeiconsIcon icon={SparklesIcon} className="size-4 shrink-0" />
-                    <span className="font-medium">Insights</span>
-                  </Link>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-              <SidebarMenuItem className="before:absolute before:inset-x-3 before:top-0 before:h-px before:bg-sidebar-border">
-                <SidebarMenuButton asChild isActive={pathname === "/budgets"} size="lg" className="rounded-none px-3">
-                  <Link href="/budgets">
-                    <HugeiconsIcon icon={PieChart01Icon} className="size-4 shrink-0" />
-                    <span className="font-medium">Budgets</span>
-                  </Link>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-              <SidebarMenuItem className="before:absolute before:inset-x-3 before:top-0 before:h-px before:bg-sidebar-border">
-                <SidebarMenuButton asChild isActive={pathname === "/planned"} size="lg" className="rounded-none px-3">
-                  <Link href="/planned">
-                    <HugeiconsIcon icon={Calendar03Icon} className="size-4 shrink-0" />
-                    <span className="font-medium">Planned Payments</span>
-                  </Link>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
+            <SidebarMenu className="gap-0.5">
+              {accs.map((a) => {
+                const bal = a.balance.currentBalance;
+                return (
+                  <SidebarMenuItem key={a.id}>
+                    <SidebarMenuButton asChild size="lg" isActive={pathname === `/account/${a.id}`}>
+                      <Link href={`/account/${a.id}`} {...prefetchOnHover(a.id)}>
+                        <IconTile icon={getAccountIcon(a.accountType, a.name)} color={a.color} />
+                        <span className="flex min-w-0 flex-col">
+                          <span className="truncate font-medium">{a.name}</span>
+                          <span className={cn("truncate text-xs font-normal tabular-nums", bal < 0 ? "text-destructive" : "text-muted-foreground")}>
+                            {formatMoney(bal, a.balance.currencyCode)}
+                          </span>
+                        </span>
+                      </Link>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                );
+              })}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
-
-        {groupedAccounts.map(([type, accs]) => {
-          return (
-            <SidebarGroup key={type} className="px-4 pt-0">
-              <SidebarGroupLabel className="text-xs font-semibold tracking-widest text-sidebar-foreground/50 px-2">
-                {type.replace(/([A-Z])/g, " $1").trim()}
-              </SidebarGroupLabel>
-              <SidebarGroupContent>
-                <SidebarMenu className="gap-0 rounded-lg overflow-hidden bg-card">
-                  {accs.map((a, idx) => {
-                    const icon = getAccountIcon(a.accountType, a.name);
-                    const bal = a.balance.currentBalance;
-                    const isActive = pathname === `/account/${a.id}`;
-                    return (
-                      <SidebarMenuItem key={a.id} className={idx > 0 ? "before:absolute before:inset-x-3 before:top-0 before:h-px before:bg-sidebar-border" : ""}>
-                        <div className={`group/row relative flex items-center gap-1 px-3 py-3 transition-colors ${isActive ? "bg-sidebar-accent/10 before:absolute before:left-0 before:top-1/2 before:-translate-y-1/2 before:h-4 before:w-0.5 before:rounded-full before:bg-sidebar-primary" : "hover:bg-sidebar-accent/10"}`}>
-                          <Link
-                            href={`/account/${a.id}`}
-                            {...prefetchOnHover(a.id)}
-                            className="flex-1 flex items-center gap-2.5 min-w-0 text-left"
-                          >
-                            <div className="size-8 rounded-lg flex items-center justify-center shrink-0" style={{ background: `${a.color ?? "var(--muted-foreground)"}22` }}>
-                              <HugeiconsIcon icon={icon} className="size-4 shrink-0" style={{ color: a.color ?? "currentColor" }} />
-                            </div>
-                            <div className="min-w-0">
-                              <p className="text-sm font-medium truncate">{a.name}</p>
-                              <p className={`text-xs tabular-nums ${bal < 0 ? "text-danger" : "text-sidebar-foreground/50"}`}>
-                                {formatMoney(bal, a.balance.currencyCode)}
-                              </p>
-                            </div>
-                          </Link>
-                          <HugeiconsIcon
-                            icon={ChevronRightIcon}
-                            className="shrink-0 size-4 text-sidebar-foreground/30"
-                          />
-                        </div>
-                      </SidebarMenuItem>
-                    );
-                  })}
-                </SidebarMenu>
-              </SidebarGroupContent>
-            </SidebarGroup>
-          );
-        })}
-      </SidebarContent>
+      ))}
     </>
   );
 }
@@ -206,9 +153,9 @@ function ManageDataButton() {
         title="Manage data"
         aria-expanded={open}
         onClick={() => { setOpen(true); setOpened(true); }}
-        className="rounded-full text-muted hover:bg-secondary dark:hover:bg-secondary aria-expanded:bg-secondary focus-visible:border-transparent focus-visible:ring-0"
+        className="text-muted-foreground"
       >
-        <HugeiconsIcon icon={Database01Icon} className="size-4" />
+        <HugeiconsIcon icon={Database01Icon} />
       </Button>
       {opened && <ManageDataModal open={open} onOpenChange={setOpen} />}
     </>
@@ -218,6 +165,7 @@ function ManageDataButton() {
 export function AccountSidebarList() {
   const { session, maskedToken, tokenReady, period, setPeriod, handleSave, handleDisconnect } = useDashboard();
   const pathname = usePathname();
+  const [topRef, scrolled] = useScrolledPast();
 
   const { data: accounts = NO_ACCOUNTS, isLoading: accountsLoading, error: accountsError } = useQuery(accountsQuery(session));
   const { data: stats = null } = useQuery(statsQuery(session));
@@ -235,7 +183,7 @@ export function AccountSidebarList() {
     content = <SidebarBody accounts={activeAccounts} pathname={pathname} />;
   } else if (accountsError) {
     content = (
-      <div className="px-4 pt-2">
+      <div className="px-3">
         <ErrorBox error={accountsError} />
       </div>
     );
@@ -251,24 +199,32 @@ export function AccountSidebarList() {
   // "floating"/fixed-position variant needed, and no per-breakpoint
   // branching here — same markup at every width).
   return (
-    <Sidebar collapsible="none" className="h-full w-full">
-      <div className="flex items-center justify-between pl-6 pr-4 pt-2 shrink-0">
-        <span className="font-display text-xl font-bold text-sidebar-primary">Wallet</span>
-        <div className="flex items-center">
-          {activeAccounts.length > 0 && <AccountSearch accounts={activeAccounts} />}
-          <ManageDataButton />
-          <SettingsPopover
-            connected={!!session}
-            maskedToken={maskedToken}
-            stats={stats}
-            period={period}
-            setPeriod={setPeriod}
-            onSave={handleSave}
-            onDisconnect={handleDisconnect}
-          />
-        </div>
-      </div>
-      {content}
+    <Sidebar collapsible="none" className="@container h-full w-full">
+      <SidebarContent className="relative gap-5 pb-6">
+        <div ref={topRef} aria-hidden className="absolute top-0 h-px w-full" />
+        <header
+          data-scrolled={scrolled}
+          className="material-bar sticky top-0 z-20 -mb-3 flex h-14 shrink-0 items-center gap-1 pr-2 pl-5.5 md:pl-3.5 [--bar:var(--sidebar)]"
+        >
+          <SidebarToggle place="sidebar" />
+          {/* Left out of a sidebar dragged too narrow for it, rather than cut short. */}
+          <span className="truncate text-xl font-bold @max-[15.5rem]:hidden">Wallet</span>
+          <div className="ml-auto flex shrink-0 items-center">
+            {activeAccounts.length > 0 && <AccountSearch accounts={activeAccounts} />}
+            <ManageDataButton />
+            <SettingsPopover
+              connected={!!session}
+              maskedToken={maskedToken}
+              stats={stats}
+              period={period}
+              setPeriod={setPeriod}
+              onSave={handleSave}
+              onDisconnect={handleDisconnect}
+            />
+          </div>
+        </header>
+        {content}
+      </SidebarContent>
     </Sidebar>
   );
 }

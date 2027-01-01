@@ -5,13 +5,16 @@ import dynamic from "next/dynamic";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { Calendar03Icon } from "@hugeicons/core-free-icons";
 import { addDays, differenceInCalendarDays, endOfDay, format, parseISO, startOfDay, subDays } from "date-fns";
 import type { Account, Category, StandingOrder, StandingOrderItem } from "../actions";
-import { ICON_BG_COLORS, hashStr, getAccountIcon, getCategoryIcon } from "@/lib/utils";
+import { ICON_BG_COLORS, cn, hashStr, getCategoryIcon } from "@/lib/utils";
 import { accountsQuery, standingOrderItemsQuery, standingOrdersQuery, useCategories } from "@/hooks/use-wallet-data";
+import { useLastPresent } from "@/hooks/use-last-present";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
-import { BackButton } from "./BackButton";
-import { SidebarToggle } from "./SidebarToggle";
+import { IconTile } from "./IconTile";
+import { Page, Section } from "./Page";
 import { TokenConnectForm } from "./TokenConnectForm";
 import { useDashboard } from "./DashboardProvider";
 import { ErrorBox, LabelChip } from "./EditControls";
@@ -43,21 +46,9 @@ function fmtTotals(entries: { amount: number; currencyCode: string }[]) {
 
 type Lookups = { accounts: Map<string, Account>; categories: Map<string, Category> };
 
-function PaymentRow({
-  order,
-  date,
-  index,
-  isFirst,
-  isLast,
-  lookups,
-  today,
-  onSelect,
-}: {
+function PaymentRow({ order, date, lookups, today, onSelect }: {
   order: StandingOrder;
   date?: string;
-  index: number;
-  isFirst: boolean;
-  isLast: boolean;
   lookups: Lookups;
   today: Date;
   onSelect: (order: StandingOrder, date?: string) => void;
@@ -66,64 +57,54 @@ function PaymentRow({
   const account = order.accountId ? lookups.accounts.get(order.accountId) : undefined;
   const categoryIcon = getCategoryIcon(category?.name ?? order.name, category?.group?.name);
   const iconColor = ICON_BG_COLORS[hashStr(category?.name ?? order.name) % ICON_BG_COLORS.length];
-  const accountIcon = getAccountIcon(account?.accountType ?? "", account?.name ?? "");
   const income = order.type === "income";
   const days = date ? differenceInCalendarDays(parseISO(date), today) : null;
   const subtitle = [account?.name, describeRule(order.recurrenceRule), order.counterParty].filter(Boolean).join(" · ");
 
   return (
-    <div
-      onClick={() => onSelect(order, date)}
-      title="Add a record for this payment"
-      className={`flex items-center gap-3 px-4 py-3 cursor-pointer hover:bg-default transition-colors ${index % 2 === 1 ? "bg-card-2" : "bg-card"} ${isFirst ? "rounded-t-xl" : ""} ${isLast ? "rounded-b-xl" : ""}`}
-    >
-      <div className={`size-9 shrink-0 rounded-full flex items-center justify-center ${iconColor}`}>
-        <HugeiconsIcon icon={categoryIcon} className="size-4" />
-      </div>
+    <li>
+      <button
+        type="button"
+        onClick={() => onSelect(order, date)}
+        title="Add a record for this payment"
+        className="pressable-row flex w-full items-center gap-3 px-4 py-3 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring focus-visible:ring-inset"
+      >
+        <IconTile icon={categoryIcon} className={iconColor} />
 
-      <div className="min-w-0 flex-1 @3xl:w-48 @3xl:flex-none">
-        <p className="text-sm font-medium text-foreground truncate">{order.name || category?.name || "—"}</p>
-        <p className="text-xs text-muted truncate @xl:hidden">{subtitle}</p>
-        <p className="hidden @xl:block text-xs text-muted truncate">
-          {category?.name ?? "Uncategorized"}
-          {order.manualPayment ? " · Manual" : ""}
-        </p>
-      </div>
+        <span className="flex min-w-0 flex-1 flex-col @3xl:w-48 @3xl:flex-none">
+          <span className="truncate text-sm font-medium">{order.name || category?.name || "—"}</span>
+          <span className="truncate text-xs text-muted-foreground @xl:hidden">{subtitle}</span>
+          <span className="hidden truncate text-xs text-muted-foreground @xl:block">
+            {category?.name ?? "Uncategorized"}
+            {order.manualPayment ? " · Manual" : ""}
+          </span>
+        </span>
 
-      <div className="hidden @xl:flex flex-col min-w-0 w-40 shrink-0">
-        <div className="flex items-center gap-1.5 min-w-0">
-          <HugeiconsIcon icon={accountIcon} className="size-3.5 shrink-0" style={{ color: account?.color ?? "var(--muted-foreground)" }} />
-          <span className="text-sm text-muted truncate">{account?.name ?? "—"}</span>
-        </div>
-        <span className="text-xs text-muted truncate">{describeRule(order.recurrenceRule)}</span>
-      </div>
+        <span className="hidden w-40 min-w-0 shrink-0 flex-col @xl:flex">
+          <span className="truncate text-sm text-muted-foreground">{account?.name ?? "—"}</span>
+          <span className="truncate text-xs text-muted-foreground">{describeRule(order.recurrenceRule)}</span>
+        </span>
 
-      <div className="hidden @3xl:flex flex-1 min-w-0 items-center gap-2">
-        <span className="text-sm text-muted truncate">{order.note ?? order.counterParty ?? ""}</span>
-        {order.labels.slice(0, 2).map((l) => <LabelChip key={l.id} label={l} />)}
-        {order.labels.length > 2 && <span className="text-xs text-muted shrink-0">+{order.labels.length - 2}</span>}
-      </div>
+        <span className="hidden min-w-0 flex-1 items-center gap-2 @3xl:flex">
+          <span className="truncate text-sm text-muted-foreground">{order.note ?? order.counterParty ?? ""}</span>
+          {order.labels.slice(0, 2).map((l) => <LabelChip key={l.id} label={l} />)}
+          {order.labels.length > 2 && <span className="shrink-0 text-xs text-muted-foreground">+{order.labels.length - 2}</span>}
+        </span>
 
-      <div className="shrink-0 text-right">
-        <p className={`text-sm font-semibold tabular-nums ${income ? "text-success" : "text-danger"}`}>
-          {income ? "+" : "-"}{formatMoney(order.amount, order.currencyCode)}
-        </p>
-        <p className={`text-xs ${days != null && days < 0 ? "text-danger" : "text-muted"}`}>
-          {date ? `${format(parseISO(date), "d MMM")} · ${dueLabel(days!)}` : "No upcoming date"}
-        </p>
-      </div>
-    </div>
+        <span className="flex shrink-0 flex-col text-right">
+          <span className={cn("text-sm font-semibold tabular-nums", income && "text-success")}>
+            {income ? "+" : "-"}{formatMoney(order.amount, order.currencyCode)}
+          </span>
+          <span className={cn("text-xs", days != null && days < 0 ? "text-destructive" : "text-muted-foreground")}>
+            {date ? `${format(parseISO(date), "d MMM")} · ${dueLabel(days!)}` : "No upcoming date"}
+          </span>
+        </span>
+      </button>
+    </li>
   );
 }
 
-function Section({
-  title,
-  total,
-  rows,
-  lookups,
-  today,
-  onSelect,
-}: {
+function PaymentSection({ title, total, rows, lookups, today, onSelect }: {
   title: string;
   total?: string;
   rows: { key: string; order: StandingOrder; date?: string }[];
@@ -133,36 +114,21 @@ function Section({
 }) {
   if (rows.length === 0) return null;
   return (
-    <div className="space-y-2">
-      <div className="flex items-center justify-between px-1">
-        <p className="text-xs font-semibold uppercase tracking-widest text-muted">{title}</p>
-        {total && <span className="text-xs font-medium text-muted tabular-nums">{total}</span>}
-      </div>
-      <div>
-        {rows.map((r, i) => (
-          <PaymentRow
-            key={r.key}
-            order={r.order}
-            date={r.date}
-            index={i}
-            isFirst={i === 0}
-            isLast={i === rows.length - 1}
-            lookups={lookups}
-            today={today}
-            onSelect={onSelect}
-          />
+    <Section title={title} detail={total}>
+      <ul className="flex flex-col divide-y overflow-hidden rounded-xl bg-card">
+        {rows.map((r) => (
+          <PaymentRow key={r.key} order={r.order} date={r.date} lookups={lookups} today={today} onSelect={onSelect} />
         ))}
-      </div>
-    </div>
+      </ul>
+    </Section>
   );
 }
 
-function SummaryCard({ label, value, tone }: { label: string; value: string; tone?: "danger" | "success" }) {
-  const color = tone === "danger" ? "text-danger" : tone === "success" ? "text-success" : "text-foreground";
+function SummaryCard({ label, value, className }: { label: string; value: string; className?: string }) {
   return (
-    <div className="rounded-xl p-4 space-y-1 bg-card min-w-0">
-      <p className="text-xs text-muted">{label}</p>
-      <p className={`text-sm font-semibold tabular-nums truncate ${color}`}>{value}</p>
+    <div className="flex min-w-0 flex-col gap-0.5 rounded-xl bg-card px-4 py-3">
+      <span className="text-xs text-muted-foreground">{label}</span>
+      <span className={cn("truncate text-lg font-semibold tabular-nums", className)} title={value}>{value}</span>
     </div>
   );
 }
@@ -188,6 +154,7 @@ function PlannedPayments({
   const router = useRouter();
   const { invalidateRecords } = useDashboard();
   const [prefill, setPrefill] = useState<RecordPrefill | null>(null);
+  const shownPrefill = useLastPresent(prefill);
   const activeAccounts = [...lookups.accounts.values()].filter((a) => !a.archived);
 
   // The API can't link a record to a planned payment, so this only fills the
@@ -252,46 +219,48 @@ function PlannedPayments({
   const next30 = [...thisWeek, ...thisMonth];
 
   return (
-    <div className="px-4 sm:px-6 py-6 space-y-6">
-      <h2 className="flex items-center gap-2 font-display text-base font-semibold text-foreground">
-        <BackButton />
-        <SidebarToggle />
-        Planned Payments
-      </h2>
-
+    <Page title="Planned Payments">
       <ErrorBox error={error} onRetry={onRetry} />
 
       {orders.length === 0 ? !error && (
-        <p className="text-sm text-muted">No planned payments yet.</p>
+        <Empty>
+          <EmptyHeader>
+            <EmptyMedia variant="icon"><HugeiconsIcon icon={Calendar03Icon} /></EmptyMedia>
+            <EmptyTitle>No planned payments yet</EmptyTitle>
+            <EmptyDescription>Recurring payments you set up in the Wallet app show up here.</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
       ) : (
         <>
           <div className="grid grid-cols-2 @2xl:grid-cols-4 gap-3">
-            <SummaryCard label="Monthly expenses" value={monthly("expense")} tone="danger" />
-            <SummaryCard label="Monthly income" value={monthly("income")} tone="success" />
+            <SummaryCard label="Monthly expenses" value={monthly("expense")} />
+            <SummaryCard label="Monthly income" value={monthly("income")} className="text-success" />
             <SummaryCard label="Next 30 days" value={signedTotal(next30)} />
-            <SummaryCard label="Overdue" value={overdue.length ? signedTotal(overdue) : error ? "—" : "None"} tone={overdue.length ? "danger" : undefined} />
+            <SummaryCard label="Overdue" value={overdue.length ? signedTotal(overdue) : error ? "—" : "None"} className={overdue.length ? "text-destructive" : undefined} />
           </div>
 
-          <Section title="Overdue" total={signedTotal(overdue)} rows={overdue} lookups={lookups} today={today} onSelect={addRecordFor} />
-          <Section title="Next 7 days" total={signedTotal(thisWeek)} rows={thisWeek} lookups={lookups} today={today} onSelect={addRecordFor} />
-          <Section title="In 8 to 30 days" total={signedTotal(thisMonth)} rows={thisMonth} lookups={lookups} today={today} onSelect={addRecordFor} />
-          <Section title="Later" rows={later} lookups={lookups} today={today} onSelect={addRecordFor} />
-          <Section title="No upcoming date" rows={unscheduled} lookups={lookups} today={today} onSelect={addRecordFor} />
+          <PaymentSection title="Overdue" total={signedTotal(overdue)} rows={overdue} lookups={lookups} today={today} onSelect={addRecordFor} />
+          <PaymentSection title="Next 7 days" total={signedTotal(thisWeek)} rows={thisWeek} lookups={lookups} today={today} onSelect={addRecordFor} />
+          <PaymentSection title="In 8 to 30 days" total={signedTotal(thisMonth)} rows={thisMonth} lookups={lookups} today={today} onSelect={addRecordFor} />
+          <PaymentSection title="Later" rows={later} lookups={lookups} today={today} onSelect={addRecordFor} />
+          <PaymentSection title="No upcoming date" rows={unscheduled} lookups={lookups} today={today} onSelect={addRecordFor} />
         </>
       )}
 
-      {prefill && (
+      {shownPrefill && (
         <AddRecordModal
+          // A new payment starts a new form, even while the last one is still closing.
+          key={shownPrefill.recordDate?.getTime()}
           session={session}
           accounts={activeAccounts}
-          prefill={prefill}
+          prefill={shownPrefill}
           isOpen={!!prefill}
           onClose={() => setPrefill(null)}
           onSuccess={invalidateRecords}
           onOpenRecord={(rec) => { setPrefill(null); router.push(`/account/${rec.accountId}`); }}
         />
       )}
-    </div>
+    </Page>
   );
 }
 
@@ -310,15 +279,12 @@ export function PlannedPaymentsView() {
 
   if (!tokenReady || ordersLoading || itemsLoading) {
     return (
-      <div className="px-4 sm:px-6 py-6 space-y-4">
-        <Skeleton className="h-5 w-40" />
-        <div className="grid grid-cols-2 @2xl:grid-cols-4 gap-3">
-          {[...Array(4)].map((_, i) => <Skeleton key={i} className="h-16 rounded-xl" />)}
+      <Page title="Planned Payments">
+        <div className="grid grid-cols-2 gap-3 @2xl:grid-cols-4">
+          {[...Array(4)].map((_, i) => <Skeleton key={i} className="h-17 rounded-xl" />)}
         </div>
-        <div className="space-y-2">
-          {[...Array(5)].map((_, i) => <Skeleton key={i} className="h-14 w-full rounded-xl" />)}
-        </div>
-      </div>
+        <Skeleton className="h-80 w-full rounded-xl" />
+      </Page>
     );
   }
 

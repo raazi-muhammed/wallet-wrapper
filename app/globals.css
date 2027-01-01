@@ -1,157 +1,299 @@
 @import "tailwindcss";
+@import "tw-animate-css";
 
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-sans: var(--font-inter);
-  --font-mono: var(--font-fira-code);
-  --font-display: var(--font-mona);
-  --font-display--font-variation-settings: "wdth" 125;
-
-  /* ── Core surfaces ─────────────────────────── */
-  --color-background:      var(--background);
-  --color-foreground:      var(--foreground);
-  --color-default:         var(--default);
-  --color-default-hover:   var(--default-hover);
-  --color-border:          var(--border);
-  --color-separator:       var(--color-border);
-  --color-input:           var(--input);
-  --color-ring:            var(--ring);
-  --color-popover:         var(--color-secondary);
-  --color-popover-foreground: var(--color-secondary-foreground);
-
-  /* ── Text ──────────────────────────────────── */
-  /* This project uses `text-muted` directly as a text color (not just
-     `-foreground`), so both must stay a legible gray rather than
-     the doc's bg-dark/text-light split. */
-  --color-muted:            var(--muted);
-  --color-muted-foreground: var(--color-muted);
-
-  /* ── Accent / primary ──────────────────────── */
-  --color-accent:           var(--accent);
-  --color-accent-hover:     var(--accent-hover);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-primary:          var(--primary);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
-
-  /* ── Card / secondary ──────────────────────── */
-  --color-card:             var(--card);
-  --color-card-foreground:  var(--card-foreground);
-  --color-card-2:           var(--card-2);
-  --color-card-2-foreground: var(--card-2-foreground);
-  --color-secondary:        var(--secondary);
+  /* The accent colour as text or an icon; `primary` is the fill behind white text. */
+  --color-tint: var(--tint);
+  --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
 
-  /* ── Semantic ──────────────────────────────── */
-  --color-success:                var(--success);
-  --color-warning:                var(--warning);
-  --color-destructive:            var(--destructive);
-  --color-destructive-foreground: var(--destructive-foreground);
-  --color-danger:                 var(--color-destructive);
-  --color-danger-soft:            var(--danger-soft);
-  --color-danger-soft-foreground: var(--danger-soft-foreground);
+  /* Category icons, picked by a hash of the category name (see lib/utils.ts). */
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-chart-6: var(--chart-6);
+  --color-chart-7: var(--chart-7);
+  --color-chart-8: var(--chart-8);
 
-  /* ── Sidebar tokens ────────────────────────── */
-  --color-sidebar:                    var(--sidebar);
-  --color-sidebar-foreground:         var(--sidebar-foreground);
-  --color-sidebar-primary:            var(--sidebar-primary);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-accent:             var(--sidebar-accent);
-  --color-sidebar-accent-foreground:  var(--sidebar-accent-foreground);
-  --color-sidebar-border:             var(--sidebar-border);
-  --color-sidebar-ring:               var(--sidebar-ring);
-}
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--foreground);
+  --color-sidebar-primary: var(--primary);
+  --color-sidebar-primary-foreground: var(--primary-foreground);
+  --color-sidebar-accent: var(--accent);
+  --color-sidebar-accent-foreground: var(--accent-foreground);
+  --color-sidebar-border: var(--border);
+  --color-sidebar-ring: var(--ring);
 
-/* Border-radius scale — every size is a multiple of --radius */
-@theme inline {
-  --radius-xs:  calc(var(--radius) * 0.4);
-  --radius-sm:  calc(var(--radius) * 0.6);
-  --radius-md:  calc(var(--radius) * 0.8);
-  --radius-lg:  var(--radius);
-  --radius-xl:  calc(var(--radius) * 1.4);
+  --radius-xs: calc(var(--radius) * 0.4);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
 }
 
+@theme {
+  /* The platform's own font: it already carries optical sizes and tracking. */
+  --font-sans: -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  /* Tracking and leading follow size: small text is opened up, large text is
+     tightened. Set here so every `text-*` utility gets the right pair. */
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1.4;
+  --text-xs--letter-spacing: 0.005em;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.45;
+  --text-sm--letter-spacing: -0.003em;
+  --text-base: 1rem;
+  --text-base--line-height: 1.45;
+  --text-base--letter-spacing: -0.01em;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.35;
+  --text-lg--letter-spacing: -0.014em;
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.3;
+  --text-xl--letter-spacing: -0.017em;
+  --text-2xl: 1.5rem;
+  --text-2xl--line-height: 1.22;
+  --text-2xl--letter-spacing: -0.019em;
+  --text-3xl: 1.875rem;
+  --text-3xl--line-height: 1.16;
+  --text-3xl--letter-spacing: -0.021em;
+  --text-4xl: 2.25rem;
+  --text-4xl--line-height: 1.1;
+  --text-4xl--letter-spacing: -0.023em;
+
+  /* A critically damped spring (damping 1.0): fast off the mark, no overshoot.
+     As a CSS easing it retargets from the current value when interrupted. */
+  --ease-spring: linear(
+    0, 0.075 5%, 0.228 10%, 0.391 15%, 0.537 20%, 0.658 25%, 0.751 30%,
+    0.874 40%, 0.939 50%, 0.971 60%, 0.987 70%, 0.994 80%, 0.997 90%, 1
+  );
+}
+
 @layer base {
   :root {
-    --radius: 1rem;
+    color-scheme: light;
+    --radius: 0.75rem;
 
-    /* ── Core surfaces ───────────────────────── */
-    --background:      hsl(0 0% 100%);
-    --foreground:      hsl(240 6% 10%);
-    --default:         hsl(240 5% 94%);
-    --default-hover:   hsl(240 5% 88%);
-    --border:          hsl(240 6% 88%);
-    --input:           hsl(240 6% 92%);
-    --ring:            hsl(240 4% 60%);
+    /* A grey page with white groups on it, so depth comes from tone, not borders. */
+    --background: #f2f2f7;
+    --foreground: #1c1c1e;
+    --card: #ffffff;
+    --card-foreground: #1c1c1e;
+    --popover: #ffffff;
+    --popover-foreground: #1c1c1e;
+    --primary: hsl(239 83% 60%);
+    --primary-foreground: #ffffff;
+    --tint: hsl(239 75% 56%);
+    --secondary: #e5e5ea;
+    --secondary-foreground: #1c1c1e;
+    --muted: #e5e5ea;
+    --muted-foreground: #636369;
+    /* Translucent, so the same hover and pressed fill works on any surface. */
+    --accent: rgb(120 120 128 / 0.14);
+    --accent-foreground: #1c1c1e;
+    --destructive: #d70015;
+    --success: #1d7a34;
+    --warning: #9a5200;
+    --border: rgb(60 60 67 / 0.16);
+    --input: rgb(120 120 128 / 0.12);
+    --ring: hsl(239 83% 60% / 0.55);
+    --sidebar: #e9e9ef;
+    --segment: #ffffff;
 
-    /* ── Text ─────────────────────────────────── */
-    --muted:           hsl(240 4% 40%);
-
-    /* ── Accent / primary ─────────────────────── */
-    --accent:           hsl(239 40% 94%);
-    --accent-hover:     hsl(239 40% 88%);
-    --accent-foreground: hsl(239 45% 22%);
-    --primary:          hsl(239 83% 60%);
-    --primary-foreground: hsl(0 0% 100%);
-
-    /* ── Card / secondary ─────────────────────── */
-    --card:             hsl(0 0% 100%);
-    --card-foreground:  hsl(240 6% 10%);
-    --card-2:           hsl(240 10% 96%);
-    --card-2-foreground: hsl(240 6% 10%);
-    --secondary:        hsl(240 10% 97%);
-    --secondary-foreground: hsl(240 6% 10%);
-
-    /* ── Semantic ──────────────────────────────── */
-    --success:                hsl(142 65% 34%);
-    --warning:                hsl(38 92% 40%);
-    --destructive:            hsl(359 84% 46%);
-    --destructive-foreground: hsl(0 0% 100%);
-    --danger-soft:            hsl(359 84% 46% / 0.1);
-    --danger-soft-foreground: hsl(359 70% 36%);
+    --chart-1: #c2185b;
+    --chart-2: #7c3aed;
+    --chart-3: #0b7a55;
+    --chart-4: #0b6fa8;
+    --chart-5: #a15c00;
+    --chart-6: #c62f3d;
+    --chart-7: #0c7470;
+    --chart-8: #4f46e5;
   }
 
   .dark {
-    /* ── Core surfaces ───────────────────────── */
-    --background:      hsl(240 4% 5%);
-    --foreground:      hsl(0 0% 98%);
-    --default:         hsl(240 4% 13%);
-    --default-hover:   hsl(240 4% 18%);
-    --border:          hsl(240 1% 15%);
-    --input:           hsl(240 1% 19%);
-    --ring:            hsl(0 0% 45%);
+    color-scheme: dark;
+    --background: #0b0b0d;
+    --foreground: #f5f5f7;
+    --card: #1c1c1f;
+    --card-foreground: #f5f5f7;
+    --popover: #252529;
+    --popover-foreground: #f5f5f7;
+    --primary: hsl(239 78% 64%);
+    --primary-foreground: #ffffff;
+    --tint: hsl(236 95% 78%);
+    --secondary: #2c2c30;
+    --secondary-foreground: #f5f5f7;
+    --muted: #2c2c30;
+    --muted-foreground: #a1a1a9;
+    --accent: rgb(140 140 150 / 0.2);
+    --accent-foreground: #f5f5f7;
+    --destructive: #ff6961;
+    --success: #30d158;
+    --warning: #ffb340;
+    --border: rgb(235 235 245 / 0.13);
+    --input: rgb(120 120 128 / 0.24);
+    --ring: hsl(236 95% 78% / 0.6);
+    --sidebar: #141416;
+    --segment: #58585f;
 
-    /* ── Text ─────────────────────────────────── */
-    --muted:           hsl(0 0% 63%);
+    --chart-1: #ff7eb0;
+    --chart-2: #b79bff;
+    --chart-3: #4fd6a0;
+    --chart-4: #64c4ff;
+    --chart-5: #ffbe55;
+    --chart-6: #ff8a90;
+    --chart-7: #4fd3cc;
+    --chart-8: #9fa4ff;
+  }
 
-    /* ── Accent / primary ─────────────────────── */
-    --accent:           hsl(239 35% 24%);
-    --accent-hover:     hsl(239 35% 17%);
-    --accent-foreground: hsl(0 0% 98%);
-    --primary:          hsl(239 83% 67%);
-    --primary-foreground: hsl(0 0% 98%);
-
-    /* ── Card / secondary ─────────────────────── */
-    --card:             hsl(240 9% 9%);
-    --card-foreground:  hsl(0 0% 98%);
-    --card-2:           hsl(240 8% 7%);
-    --card-2-foreground: hsl(0 0% 98%);
-    --secondary:        hsl(240 6% 6%);
-    --secondary-foreground: hsl(0 0% 98%);
-
-    /* ── Semantic ──────────────────────────────── */
-    --success:                hsl(142 60% 50%);
-    --warning:                hsl(38 90% 55%);
-    --destructive:            hsl(359 100% 70%);
-    --destructive-foreground: hsl(0 0% 98%);
-    --danger-soft:            hsl(359 100% 70% / 0.12);
-    --danger-soft-foreground: hsl(359 75% 85%);
+  * {
+    border-color: var(--border);
   }
 
   body {
     min-height: 100vh;
+    font-optical-sizing: auto;
+  }
+
+  button,
+  a,
+  label {
+    /* No double-tap delay on taps. */
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+/* Responds on press, not release: in at once, back out on a spring. */
+@utility pressable {
+  transition:
+    scale 300ms var(--ease-spring),
+    opacity 200ms ease-out,
+    background-color 200ms ease-out,
+    color 200ms ease-out;
+  &:active:not(:disabled) {
+    scale: 0.97;
+    transition-duration: 80ms;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &:active:not(:disabled) {
+      scale: 1;
+      opacity: 0.7;
+    }
+  }
+}
+
+/* A full-width list row: fills on press, then fades back. */
+@utility pressable-row {
+  transition: background-color 250ms ease-out;
+  @media (hover: hover) {
+    &:hover {
+      background-color: var(--accent);
+    }
+  }
+  &:active {
+    background-color: var(--accent);
+    transition-duration: 0ms;
+  }
+}
+
+/* Floating chrome that content scrolls under. The blur sits on a pseudo-element
+   that fades out below the bar, so there's an edge effect instead of a divider.
+   `data-scrolled` turns it on only when there's content underneath. */
+@utility material-bar {
+  isolation: isolate;
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 -0.75rem;
+    z-index: -1;
+    pointer-events: none;
+    background: color-mix(in oklab, var(--bar, var(--background)) 78%, transparent);
+    backdrop-filter: blur(20px) saturate(180%);
+    mask-image: linear-gradient(to bottom, black calc(100% - 1.25rem), transparent);
+    opacity: 0;
+    transition: opacity 200ms ease-out;
+  }
+  &[data-scrolled="true"]::before {
+    opacity: 1;
+  }
+}
+
+/* Menus, popovers and floating bars. */
+@utility material-popover {
+  background: color-mix(in oklab, var(--popover) 82%, transparent);
+  backdrop-filter: blur(28px) saturate(180%);
+  box-shadow:
+    0 0 0 0.5px var(--border),
+    inset 0 0.5px 0 rgb(255 255 255 / 0.12),
+    0 12px 36px -6px rgb(0 0 0 / 0.26);
+}
+
+/* A segmented control. The selected pill is anchored to the active item, so it
+   slides between items and can change course midway. */
+@utility segmented {
+  position: relative;
+  isolation: isolate;
+  & > [data-state="active"],
+  & > [data-state="on"] {
+    background: var(--segment);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.14);
+  }
+  @supports (anchor-scope: --segment) {
+    anchor-scope: --segment;
+    &::before {
+      content: "";
+      position: absolute;
+      z-index: -1;
+      position-anchor: --segment;
+      top: anchor(top);
+      bottom: anchor(bottom);
+      left: anchor(left);
+      right: anchor(right);
+      border-radius: calc(infinity * 1px);
+      background: var(--segment);
+      box-shadow: 0 1px 3px rgb(0 0 0 / 0.14);
+      transition:
+        left 350ms var(--ease-spring),
+        right 350ms var(--ease-spring);
+    }
+    & > [data-state="active"],
+    & > [data-state="on"] {
+      anchor-name: --segment;
+      background: transparent;
+      box-shadow: none;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &::before {
+      transition: none;
+    }
   }
 }
 
@@ -170,7 +312,8 @@
 /* iOS zooms the page when a focused field's text is under 16px. Unlayered, so
    it wins over text-size utilities. */
 @media (pointer: coarse) {
-  input,
+  /* The record amount is already larger than that. */
+  input:not(.text-3xl),
   textarea,
   select {
     font-size: 1rem;
@@ -208,14 +351,129 @@
   }
 }
 
-:root,
-.dark {
-  --sidebar: var(--color-secondary);
-  --sidebar-foreground: var(--color-foreground);
-  --sidebar-primary: var(--color-primary);
-  --sidebar-primary-foreground: var(--color-primary-foreground);
-  --sidebar-accent: var(--color-accent);
-  --sidebar-accent-foreground: var(--color-accent-foreground);
-  --sidebar-border: var(--color-border);
-  --sidebar-ring: var(--color-ring);
+/* Toggling the sidebar (not dragging it) slides it out to the left while the
+   page widens. Its content keeps its open width, so nothing in it rewraps. */
+@media (min-width: 768px) and (prefers-reduced-motion: no-preference) {
+  [data-sidebar-toggling] > :is(#sidebar-panel, #detail-panel) {
+    transition: flex-grow 200ms var(--ease-spring);
+  }
+  [data-sidebar-toggling] > #sidebar-panel > div {
+    overflow: hidden !important;
+  }
+  [data-sidebar-toggling] > #sidebar-panel > div > * {
+    width: var(--sidebar-open-width);
+    margin-left: calc(100% - var(--sidebar-open-width));
+  }
+}
+
+/* On phones, opening a page pushes it in from the right and going back brings
+   the account list in from the left. Off until the first navigation, so the
+   initial load doesn't move. */
+@media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
+  [data-navigated="true"] #detail-panel[data-hidden="false"] {
+    animation: push-from-right 400ms var(--ease-spring);
+  }
+  [data-navigated="true"] #sidebar-panel[data-hidden="false"] {
+    animation: push-from-left 400ms var(--ease-spring);
+  }
+}
+
+@keyframes push-from-right {
+  from {
+    transform: translateX(30%);
+    opacity: 0;
+  }
+}
+
+@keyframes push-from-left {
+  from {
+    transform: translateX(-20%);
+    opacity: 0;
+  }
+}
+
+/* Connecting a wallet: the dashboard eases in where the form was. */
+[data-connected="true"] :is(#sidebar-panel, #detail-panel) {
+  animation: connected-in 400ms var(--ease-spring) backwards;
+}
+[data-connected="true"] #detail-panel {
+  animation-delay: 60ms;
+}
+
+@keyframes connected-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-connected="true"] :is(#sidebar-panel, #detail-panel) {
+    animation-name: sheet-fade-in;
+  }
+}
+
+/* Overlays cross-fade instead of scaling or sliding. */
+@media (prefers-reduced-motion: reduce) {
+  * {
+    --tw-enter-scale: 1 !important;
+    --tw-exit-scale: 1 !important;
+    --tw-enter-translate-x: 0 !important;
+    --tw-enter-translate-y: 0 !important;
+    --tw-exit-translate-x: 0 !important;
+    --tw-exit-translate-y: 0 !important;
+    --tw-enter-blur: 0 !important;
+    --tw-exit-blur: 0 !important;
+  }
+  [data-vaul-drawer][data-state="open"] {
+    animation-name: sheet-fade-in !important;
+  }
+  [data-vaul-drawer][data-state="closed"] {
+    animation-name: sheet-fade-out !important;
+  }
+}
+
+@keyframes sheet-fade-in {
+  from {
+    opacity: 0;
+    transform: none;
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes sheet-fade-out {
+  from {
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: none;
+  }
+}
+
+/* Frosted surfaces turn solid. The tokens are per theme, so text stays legible. */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .material-popover {
+    background: var(--popover);
+    backdrop-filter: none;
+  }
+  .material-bar::before {
+    background: var(--bar, var(--background));
+    backdrop-filter: none;
+    mask-image: none;
+    bottom: 0;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --border: rgb(0 0 0 / 0.55);
+    --muted-foreground: #48484c;
+  }
+  .dark {
+    --border: rgb(255 255 255 / 0.55);
+    --muted-foreground: #c9c9cf;
+  }
 }

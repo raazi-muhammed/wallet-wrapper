@@ -1,35 +1,37 @@
 "use client";
 
-import { useState, useEffect, useRef, type ReactNode } from "react";
+import { useState, useEffect, useId, useRef, type ReactNode } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { ArrowDown01Icon, ArrowLeft01Icon, ArrowRight01Icon, Loading03Icon } from "@hugeicons/core-free-icons";
+import { Add01Icon, ArrowDown01Icon, ArrowLeft01Icon, ArrowLeftRightIcon, ArrowRight01Icon, Calendar03Icon, Copy01Icon, Delete02Icon, MinusSignIcon, PencilEdit02Icon, Tick02Icon } from "@hugeicons/core-free-icons";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Field, FieldDescription, FieldLabel, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { DateTimePicker } from "@/components/ui/date-time-picker";
+import { DateTimePicker, formatDateTime } from "@/components/ui/date-time-picker";
 import { ModalTemplate } from "@/templates/modal-template";
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Spinner } from "@/components/ui/spinner";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { createRecords, patchRecords, deleteRecords } from "../actions";
 import { fetchRecords } from "@/lib/wallet-fetch";
-import type { Account, Category, WalletRecord } from "../actions";
+import type { Account, WalletRecord } from "../actions";
 import type { CreateRecordRequest, PatchRecordItem } from "@/lib/wallet-client";
-import { getCategoryIcon, getAccountIcon } from "@/lib/utils";
+import { cn, getCategoryIcon, getAccountIcon } from "@/lib/utils";
 import { evaluateExpression } from "@/lib/calc";
 import { accountsQuery, useCategories, useLabels, useCreateLabel } from "@/hooks/use-wallet-data";
-import { ErrorBox, LabelChip, LabelSelect, ToggleRow, unwrap } from "./EditControls";
+import { ConfirmDialog } from "./ConfirmDialog";
+import { ErrorBox, LabelChip, ToggleRow, unwrap } from "./EditControls";
+import { IconTile } from "./IconTile";
+import { AccountSelect, CategorySelect, LabelSelect } from "./Pickers";
 import { formatMoney } from "@/lib/format";
 import { RECORD_STATES, categoryFitsType, recordDeleteGroup, transferLegs, type EditableState } from "@/lib/records";
 
@@ -62,6 +64,22 @@ async function searchRecords(groups: string[], limit: number, filter: { note?: s
     .slice(0, limit);
 }
 
+// ── Shared layout ─────────────────────────────────────────────────────────────
+
+/** The scrolling part above a fixed footer. Content fades out at the bottom edge instead of being cut off. */
+const SCROLL_AREA = "min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-1 pb-5 [mask-image:linear-gradient(to_bottom,black_calc(100%-1rem),transparent)]";
+const MODAL_FOOTER = "shrink-0 px-5 pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom))]";
+
+/** Buttons in a footer row share its width equally. Tighter sides leave room for an icon on phones. */
+const FOOTER_BUTTON = "min-w-0 flex-1 px-3 has-[[data-icon=inline-start]]:pl-2.5";
+/** The amount, at the top of both the form and the view. */
+const AMOUNT_CARD = "flex flex-col items-center gap-1 rounded-xl bg-card px-4 pt-3 pb-2";
+/** A group of label and value rows. The left padding insets the dividers. */
+const ROW_GROUP = "flex flex-col divide-y rounded-xl bg-card pl-4";
+const ROW_COLUMNS = "grid grid-cols-[5rem_minmax(0,1fr)] items-start gap-0";
+/** A field inside a row: the group is its surface, so it has no fill of its own. */
+const ROW_CONTROL = "min-h-11 bg-transparent px-2 focus-visible:ring-inset";
+
 // ── Add Record Modal ──────────────────────────────────────────────────────────
 
 /** Starting values for a new record, e.g. taken from a planned payment. */
@@ -91,8 +109,8 @@ export function AddRecordModal({ session, accounts, defaultAccountId, prefill, i
       open={isOpen}
       onOpenChange={(o) => { if (!o) onClose(); }}
       title="Add record"
-      className="max-w-[720px] gap-0"
-      bodyClassName="flex flex-col flex-1 min-h-0 p-0"
+      className="max-w-lg"
+      flush
     >
       <RecordForm
         mode="add"
@@ -102,7 +120,6 @@ export function AddRecordModal({ session, accounts, defaultAccountId, prefill, i
         prefill={prefill}
         onSaved={onSuccess}
         onDone={onClose}
-        onCancel={onClose}
         onOpenRecord={onOpenRecord}
       />
     </ModalTemplate>
@@ -121,16 +138,14 @@ export function RecordDetailModal({ record, accounts, isOpen, onClose, onDuplica
   onDeleted?: () => void;
 }) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
-  const { mutate: runDelete, isPending: deleting, error: deleteError } = useMutation({
+  const { mutate: runDelete, isPending: deleting, error: deleteError, reset } = useMutation({
     // Paired transfers can only be deleted together with their mirror record.
     mutationFn: async () => unwrap(await deleteRecords([recordDeleteGroup(record)])),
-    onSuccess: () => { onClose(); onDeleted?.(); },
+    onSuccess: () => { setConfirmingDelete(false); onClose(); onDeleted?.(); },
   });
 
-  const account = accounts.find((a) => a.id === record.accountId);
-  const accountIcon = getAccountIcon(account?.accountType ?? "", record.accountName);
-  const accountColor = account?.color ?? "var(--muted-foreground)";
-  const categoryIcon = getCategoryIcon(record.category?.name ?? "", record.category?.group?.name);
+  const legs = transferLegs(record);
+  const paired = !!record.transfer?.paired;
 
   const positive = record.amount.value > 0;
   // The API types transfers by sign, as income or expense; `transfer` is what marks them.
@@ -138,114 +153,107 @@ export function RecordDetailModal({ record, accounts, isOpen, onClose, onDuplica
 
   const stateLabel = RECORD_STATES.find((s) => s.id === record.recordState)?.label ?? record.recordState ?? "—";
 
-  const date = record.recordDate ? new Date(record.recordDate) : null;
-  const dateStr = date
-    ? date.toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" })
-    : "—";
-  const timeStr = date
-    ? date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
-    : "";
-
   return (
-    <ModalTemplate
-      open={isOpen}
-      onOpenChange={(o) => { if (!o) onClose(); }}
-      className="max-w-sm gap-4"
-      bodyClassName="px-4 sm:px-6 pt-0 pb-0 space-y-0"
-      title="Record Details"
-    >
-      <div className="space-y-3.5">
-        <p className={`text-3xl font-bold tabular-nums ${positive ? "text-success" : "text-danger"}`}>
-          {positive ? "+" : ""}{formatMoney(record.amount.value, record.amount.currencyCode)}
-        </p>
-
-        <DetailRow label="Type">
-          <span className="text-sm">{typeLabel}</span>
-        </DetailRow>
-
-        <DetailRow label="Category">
-          <div className="flex items-center gap-2">
-            <div className="size-5 rounded-full bg-muted flex items-center justify-center shrink-0">
-              <HugeiconsIcon icon={categoryIcon} className="size-3" />
-            </div>
-            <span className="text-sm">{record.category?.name ?? "—"}</span>
-            {record.category?.group && (
-              <span className="text-xs text-muted">· {record.category.group.name}</span>
-            )}
+    <>
+      <ModalTemplate
+        open={isOpen}
+        onOpenChange={(o) => { if (!o) onClose(); }}
+        className="max-w-lg"
+        title={typeLabel}
+        flush
+      >
+        <div className={cn(SCROLL_AREA, "flex flex-col gap-4")}>
+          {/* The same card, groups and order as the form, so a detail is where you'd edit it. Empty ones are left out. */}
+          <div className={AMOUNT_CARD}>
+            <p className="text-xs text-muted-foreground">Amount ({record.amount.currencyCode})</p>
+            <p className={cn("flex min-h-12 max-w-full items-center text-center text-3xl font-semibold tabular-nums [overflow-wrap:anywhere]", positive && "text-success")}>
+              {positive ? "+" : ""}{formatMoney(record.amount.value, record.amount.currencyCode)}
+            </p>
+            {/* The line the form uses for calculations, so both cards are the same height. */}
+            <div className="h-5" />
           </div>
-        </DetailRow>
 
-        <DetailRow label="Account">
-          <div className="flex items-center gap-2">
-            <HugeiconsIcon icon={accountIcon} className="size-4 shrink-0" style={{ color: accountColor }} />
-            <span className="text-sm">{record.accountName}</span>
-          </div>
-        </DetailRow>
-
-        <DetailRow label="Date">
-          <span className="text-sm">{dateStr}{timeStr ? ` · ${timeStr}` : ""}</span>
-        </DetailRow>
-
-        <DetailRow label="Status">
-          <span className="text-sm">{stateLabel}</span>
-        </DetailRow>
-
-        {record.counterParty && (
-          <DetailRow label="Payer">
-            <span className="text-sm">{record.counterParty}</span>
-          </DetailRow>
-        )}
-
-        {record.note && (
-          <DetailRow label="Note">
-            <span className="text-sm text-muted">{record.note}</span>
-          </DetailRow>
-        )}
-
-        {record.labels.length > 0 && (
-          <DetailRow label="Labels">
-            <div className="flex flex-wrap gap-1">
-              {record.labels.map((l) => <LabelChip key={l.id} label={l} />)}
-            </div>
-          </DetailRow>
-        )}
-
-        {(record.place?.name || record.place?.address) && (
-          <DetailRow label="Place">
-            <span className="text-sm">{record.place.name}</span>
-            {record.place.address && <span className="block text-xs text-muted">{record.place.address}</span>}
-          </DetailRow>
-        )}
-      </div>
-
-      <div className="pb-5 space-y-2">
-        <ErrorBox error={deleteError} />
-        <div className="grid grid-cols-2 gap-2">
-          {onEdit && (
-            <Button onClick={() => { onClose(); onEdit(); }} className={onDuplicate ? "" : "col-span-2"}>
-              Edit
-            </Button>
+          {(record.note || record.counterParty) && (
+            <dl className={ROW_GROUP}>
+              {record.note && <DetailRow label="Note"><span className="whitespace-pre-wrap">{record.note}</span></DetailRow>}
+              {record.counterParty && <DetailRow label="Payer">{record.counterParty}</DetailRow>}
+            </dl>
           )}
+
+          <dl className={ROW_GROUP}>
+            {legs ? (
+              <>
+                <DetailRow label="From"><AccountName accounts={accounts} id={legs.fromAccountId} record={record} /></DetailRow>
+                <DetailRow label="To"><AccountName accounts={accounts} id={legs.toAccountId} record={record} /></DetailRow>
+              </>
+            ) : (
+              <DetailRow label="Account"><AccountName accounts={accounts} id={record.accountId} record={record} /></DetailRow>
+            )}
+            {(record.category || !record.transfer) && (
+              <DetailRow label="Category">
+                {record.category ? (
+                  <span className="flex min-w-0 items-center gap-2">
+                    <IconTile size="sm" icon={getCategoryIcon(record.category.name, record.category.group?.name)} color={record.category.color} />
+                    <span className="min-w-0 break-words">{record.category.name}</span>
+                  </span>
+                ) : <span className="text-muted-foreground">Uncategorized</span>}
+              </DetailRow>
+            )}
+            <DetailRow label="Date">
+              <span className="flex items-center gap-2 tabular-nums">
+                <HugeiconsIcon icon={Calendar03Icon} className="size-4 shrink-0 text-muted-foreground" />
+                {record.recordDate ? formatDateTime(new Date(record.recordDate)) : "—"}
+              </span>
+            </DetailRow>
+            {record.labels.length > 0 && (
+              <DetailRow label="Labels">
+                <span className="flex flex-wrap gap-1">
+                  {record.labels.map((l) => <LabelChip key={l.id} label={l} />)}
+                </span>
+              </DetailRow>
+            )}
+          </dl>
+
+          <dl className={ROW_GROUP}>
+            {record.place?.name && <DetailRow label="Place">{record.place.name}</DetailRow>}
+            {record.place?.address && <DetailRow label="Address">{record.place.address}</DetailRow>}
+            <DetailRow label="Status">{stateLabel}</DetailRow>
+          </dl>
+        </div>
+
+        <div className={cn(MODAL_FOOTER, "flex gap-2")}>
+          <Button variant="destructive" className={FOOTER_BUTTON} onClick={() => { reset(); setConfirmingDelete(true); }}>
+            <HugeiconsIcon icon={Delete02Icon} data-icon="inline-start" />
+            Delete
+          </Button>
           {onDuplicate && (
-            <Button variant="card" onClick={() => { onClose(); onDuplicate(); }} className={onEdit ? "" : "col-span-2"}>
+            <Button variant="secondary" className={FOOTER_BUTTON} onClick={() => { onClose(); onDuplicate(); }}>
+              <HugeiconsIcon icon={Copy01Icon} data-icon="inline-start" />
               Duplicate
             </Button>
           )}
-        </div>
-        {confirmingDelete ? (
-          <div className="grid grid-cols-2 gap-2">
-            <Button variant="ghost" onClick={() => setConfirmingDelete(false)} disabled={deleting}>Keep</Button>
-            <Button variant="destructive" onClick={() => runDelete()} disabled={deleting}>
-              {deleting ? "Deleting…" : record.transfer?.paired ? "Delete both legs" : "Confirm delete"}
+          {onEdit && (
+            <Button className={FOOTER_BUTTON} onClick={() => { onClose(); onEdit(); }}>
+              <HugeiconsIcon icon={PencilEdit02Icon} data-icon="inline-start" />
+              Edit
             </Button>
-          </div>
-        ) : (
-          <Button variant="ghost" className="w-full text-danger hover:text-danger" onClick={() => setConfirmingDelete(true)}>
-            Delete record
-          </Button>
-        )}
-      </div>
-    </ModalTemplate>
+          )}
+        </div>
+      </ModalTemplate>
+
+      <ConfirmDialog
+        open={confirmingDelete}
+        onOpenChange={setConfirmingDelete}
+        title={paired ? "Delete both sides of this transfer?" : "Delete this record?"}
+        description={paired
+          ? "The linked record on the other account is deleted too. This can't be undone."
+          : "This can't be undone."}
+        confirmLabel={paired ? "Delete both" : "Delete"}
+        pending={deleting}
+        error={deleteError}
+        onConfirm={() => runDelete()}
+      />
+    </>
   );
 }
 
@@ -263,8 +271,8 @@ export function DuplicateRecordModal({ record, session, accounts, isOpen, onClos
       open={isOpen}
       onOpenChange={(o) => { if (!o) onClose(); }}
       title="Add record"
-      className="max-w-[720px] gap-0"
-      bodyClassName="flex flex-col flex-1 min-h-0 p-0"
+      className="max-w-lg"
+      flush
     >
       <RecordForm
         mode="add"
@@ -274,7 +282,6 @@ export function DuplicateRecordModal({ record, session, accounts, isOpen, onClos
         defaultAccountId={record.accountId}
         onSaved={onSuccess}
         onDone={onClose}
-        onCancel={onClose}
         onOpenRecord={(rec) => { onClose(); onOpenRecord(rec); }}
       />
     </ModalTemplate>
@@ -295,8 +302,8 @@ export function EditRecordModal({ record, session, accounts, isOpen, onClose, on
       open={isOpen}
       onOpenChange={(o) => { if (!o) onClose(); }}
       title="Edit record"
-      className="max-w-[720px] gap-0"
-      bodyClassName="flex flex-col flex-1 min-h-0 p-0"
+      className="max-w-lg"
+      flush
     >
       <RecordForm
         mode="edit"
@@ -305,7 +312,6 @@ export function EditRecordModal({ record, session, accounts, isOpen, onClose, on
         accounts={accounts}
         onSaved={onSuccess}
         onDone={onClose}
-        onCancel={onClose}
         onOpenRecord={(rec) => { onClose(); onOpenRecord(rec); }}
       />
     </ModalTemplate>
@@ -314,258 +320,22 @@ export function EditRecordModal({ record, session, accounts, isOpen, onClose, on
 
 function DetailRow({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex items-start gap-4">
-      <span className="text-xs text-muted w-16 shrink-0 pt-0.5">{label}</span>
-      <div className="flex-1">{children}</div>
+    <div className={cn(ROW_COLUMNS, "pr-3")}>
+      <dt className="flex min-h-11 items-center text-sm text-muted-foreground">{label}</dt>
+      <dd className="flex min-h-11 min-w-0 flex-col justify-center py-2 pl-2 text-base break-words md:text-sm">{children}</dd>
     </div>
   );
 }
 
-// ── Account Select ────────────────────────────────────────────────────────────
-
-export function AccountSelect({
-  accounts,
-  value,
-  onChange,
-  placeholder = "Select account",
-  disabled,
-}: {
-  accounts: Account[];
-  value: string;
-  onChange: (id: string) => void;
-  placeholder?: string;
-  disabled?: boolean;
-}) {
-  const [open, setOpen] = useState(false);
-  const [search, setSearch] = useState("");
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  const selected = accounts.find((a) => a.id === value);
-  const filtered = search.trim()
-    ? accounts.filter((a) => a.name.toLowerCase().includes(search.toLowerCase()))
-    : accounts;
-
-  function select(id: string) {
-    onChange(id);
-    setOpen(false);
-    setSearch("");
-  }
-
+/** An account with its icon. One that isn't in `accounts`, such as an archived one, may have no known name. */
+function AccountName({ accounts, id, record }: { accounts: Account[]; id?: string; record: WalletRecord }) {
+  const account = accounts.find((a) => a.id === id);
+  const name = account?.name ?? (id === record.accountId ? record.accountName : "Another account");
   return (
-    <Popover open={open} onOpenChange={(o) => { setOpen(o); if (o) setTimeout(() => inputRef.current?.focus(), 50); }}>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          disabled={disabled}
-          className="w-full h-10 flex items-center justify-between gap-2 rounded-lg border-0 bg-card px-3 text-sm text-left focus:outline-none focus:ring-2 focus:ring-accent disabled:opacity-60"
-        >
-          {selected ? (
-            <span className="flex items-center gap-2 min-w-0">
-              {(() => { const icon = getAccountIcon(selected.accountType, selected.name); return <HugeiconsIcon icon={icon} className="size-4 shrink-0" style={{ color: selected.color ?? "var(--muted-foreground)" }} />; })()}
-              <span className="truncate text-foreground">{selected.name}</span>
-            </span>
-          ) : (
-            <span className="text-muted">{placeholder}</span>
-          )}
-          <svg xmlns="http://www.w3.org/2000/svg" className="size-4 text-muted shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
-          </svg>
-        </button>
-      </PopoverTrigger>
-      <PopoverContent
-        className="p-0 border-0 bg-card w-[var(--radix-popover-trigger-width)] pointer-events-auto overflow-hidden"
-        style={{ maxHeight: "min(280px, var(--radix-popover-content-available-height, 280px))", display: "flex", flexDirection: "column" }}
-        align="start"
-        sideOffset={4}
-      >
-        <div className="p-2 shrink-0">
-          <input
-            ref={inputRef}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search accounts…"
-            className="w-full rounded-lg border-0 bg-card text-foreground text-sm px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-accent placeholder:text-muted"
-          />
-        </div>
-        <div className="overflow-y-auto flex-1 min-h-0" onWheel={(e) => e.stopPropagation()}>
-          {filtered.map((a, i) => (
-            <button
-              key={a.id}
-              type="button"
-              onClick={() => select(a.id)}
-              className={`w-full flex items-center gap-2 px-3 py-2 text-sm text-left hover:bg-default transition-colors ${i === filtered.length - 1 ? "rounded-b-md" : ""} ${a.id === value ? "font-semibold text-accent" : "text-foreground"}`}
-            >
-              {(() => { const icon = getAccountIcon(a.accountType, a.name); return <HugeiconsIcon icon={icon} className="size-4 shrink-0" style={{ color: a.color ?? "var(--muted-foreground)" }} />; })()}
-              <span className="truncate">{a.name}</span>
-            </button>
-          ))}
-          {filtered.length === 0 && (
-            <p className="px-3 py-4 text-sm text-muted text-center">No accounts found</p>
-          )}
-        </div>
-      </PopoverContent>
-    </Popover>
-  );
-}
-
-// ── Category Select ───────────────────────────────────────────────────────────
-
-export function CategorySelect({
-  categories,
-  value,
-  onChange,
-}: {
-  categories: Category[];
-  value: string;
-  onChange: (id: string) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const [search, setSearch] = useState("");
-  const [closedGroups, setClosedGroups] = useState<ReadonlySet<string>>(new Set());
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  const selected = categories.find((c) => c.id === value);
-
-  // Matches are always shown, even in a group that was closed.
-  const searching = !!search.trim();
-  const filtered = searching
-    ? categories.filter((c) => c.name.toLowerCase().includes(search.toLowerCase()))
-    : categories;
-
-  const groups = new Map<string, { groupId: string; items: Category[] }>();
-  const ungrouped: Category[] = [];
-  for (const c of filtered) {
-    if (c.group) {
-      const existing = groups.get(c.group.name);
-      if (existing) {
-        existing.items.push(c);
-      } else {
-        groups.set(c.group.name, { groupId: c.group.id, items: [c] });
-      }
-    } else {
-      ungrouped.push(c);
-    }
-  }
-
-  function toggleGroup(name: string) {
-    setClosedGroups((prev) => {
-      const next = new Set(prev);
-      if (!next.delete(name)) next.add(name);
-      return next;
-    });
-  }
-
-  function select(id: string) {
-    onChange(id);
-    setOpen(false);
-    setSearch("");
-  }
-
-  return (
-    <Popover open={open} onOpenChange={(o) => { setOpen(o); if (o) setTimeout(() => inputRef.current?.focus(), 50); }}>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          className="w-full h-10 flex items-center justify-between gap-2 rounded-lg border-0 bg-card px-3 text-sm text-left focus:outline-none focus:ring-2 focus:ring-accent"
-        >
-          {selected ? (
-            <span className="flex items-center gap-2 min-w-0">
-              {(() => {
-                const icon = getCategoryIcon(selected.name, selected.group?.name);
-                const color = selected.color ?? "#888";
-                return (
-                  <span className="size-6 rounded-full flex items-center justify-center shrink-0" style={{ background: `${color}26`, color }}>
-                    <HugeiconsIcon icon={icon} className="size-3" />
-                  </span>
-                );
-              })()}
-              <span className="truncate">{selected.name}</span>
-            </span>
-          ) : (
-            <span className="text-muted">Select category</span>
-          )}
-          <svg xmlns="http://www.w3.org/2000/svg" className="size-4 text-muted shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
-          </svg>
-        </button>
-      </PopoverTrigger>
-      <PopoverContent
-        className="p-0 border-0 bg-card w-[var(--radix-popover-trigger-width)] pointer-events-auto"
-        style={{ maxHeight: "min(280px, var(--radix-popover-content-available-height, 280px))", display: "flex", flexDirection: "column" }}
-        align="start"
-        sideOffset={4}
-      >
-        <div className="p-2 shrink-0">
-          <input
-            ref={inputRef}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search categories…"
-            className="w-full rounded-lg border-0 bg-card text-foreground text-sm px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-accent"
-          />
-        </div>
-        <div className="overflow-y-auto flex-1 min-h-0" onWheel={(e) => e.stopPropagation()}>
-          {[...groups.entries()].map(([groupName, { items }]) => {
-            const groupOpen = searching || !closedGroups.has(groupName);
-            return (
-            <div key={groupName}>
-              <button
-                type="button"
-                onClick={() => toggleGroup(groupName)}
-                disabled={searching}
-                aria-expanded={groupOpen}
-                className="group w-full flex items-center gap-2 px-3 pt-3 pb-1 text-left text-muted enabled:hover:text-foreground transition-colors"
-              >
-                <span className="text-xs font-semibold uppercase tracking-wider">{groupName}</span>
-                <span className="flex-1 h-px bg-border" />
-                <HugeiconsIcon
-                  icon={ArrowDown01Icon}
-                  className="size-4 shrink-0 transition-transform group-aria-[expanded=false]:-rotate-90 group-disabled:hidden"
-                />
-              </button>
-              {groupOpen && items.map((c) => {
-                const icon = getCategoryIcon(c.name, groupName);
-                const color = c.color ?? "#888";
-                return (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => select(c.id)}
-                    className={`w-full flex items-center gap-2.5 px-3 py-2 text-sm text-left hover:bg-default transition-colors ${c.id === value ? "font-semibold text-accent" : "text-foreground"}`}
-                  >
-                    <span className="size-6 rounded-full flex items-center justify-center shrink-0" style={{ background: `${color}26`, color }}>
-                      <HugeiconsIcon icon={icon} className="size-3" />
-                    </span>
-                    <span className="truncate">{c.name}</span>
-                  </button>
-                );
-              })}
-            </div>
-            );
-          })}
-          {ungrouped.map((c) => {
-            const icon = getCategoryIcon(c.name);
-            const color = c.color ?? "#888";
-            return (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => select(c.id)}
-                className={`w-full flex items-center gap-2.5 px-3 py-2 text-sm text-left hover:bg-default transition-colors ${c.id === value ? "font-semibold text-accent" : "text-foreground"}`}
-              >
-                <span className="size-6 rounded-full flex items-center justify-center shrink-0" style={{ background: `${color}26`, color }}>
-                  <HugeiconsIcon icon={icon} className="size-3" />
-                </span>
-                <span className="truncate">{c.name}</span>
-              </button>
-            );
-          })}
-          {filtered.length === 0 && (
-            <p className="px-3 py-4 text-sm text-muted text-center">No categories found</p>
-          )}
-        </div>
-      </PopoverContent>
-    </Popover>
+    <span className="flex min-w-0 items-center gap-2">
+      <IconTile size="sm" icon={getAccountIcon(account?.accountType ?? "", name)} color={account?.color} />
+      <span className="min-w-0 break-words">{name}</span>
+    </span>
   );
 }
 
@@ -634,12 +404,54 @@ function buildRecordPatch(original: WalletRecord, next: {
 
 // ── Shared Form ───────────────────────────────────────────────────────────────
 
-function SuggestionsSpinner() {
+/** One field: its label on the left, filling the row's height so all of it can be tapped. */
+function FormRow({ label, htmlFor, disabled, children }: {
+  label: string;
+  htmlFor: string;
+  disabled?: boolean;
+  children: ReactNode;
+}) {
   return (
-    <div role="status" className="flex items-center gap-2 px-3 py-2.5 text-xs text-muted">
-      <HugeiconsIcon icon={Loading03Icon} className="size-3.5 animate-spin" />
-      Searching…
+    // Positioned, so suggestions span the row and not only the field.
+    <Field data-disabled={disabled} className={cn(ROW_COLUMNS, "relative pr-1")}>
+      <FieldLabel htmlFor={htmlFor} className="min-h-11 items-center font-normal text-muted-foreground">{label}</FieldLabel>
+      <div className="min-w-0">{children}</div>
+    </Field>
+  );
+}
+
+/** Matches from earlier records, shown under the field being typed in. */
+function Suggestions({ loading, onMouseDown, children }: {
+  loading: boolean;
+  onMouseDown: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      onMouseDown={onMouseDown}
+      data-vaul-no-drag=""
+      className="material-popover absolute inset-x-0 top-full z-50 mt-1.5 flex max-h-72 flex-col overflow-y-auto rounded-xl p-1.5"
+    >
+      {loading && (
+        <div role="status" className="flex items-center gap-2 px-2.5 py-2 text-sm text-muted-foreground">
+          <Spinner aria-hidden />
+          Searching…
+        </div>
+      )}
+      {children}
     </div>
+  );
+}
+
+const SUGGESTION_BUTTON = "min-w-0 flex-1 rounded-md px-2.5 py-2 text-left text-sm outline-none transition-colors hover:bg-accent focus-visible:bg-accent active:bg-accent active:duration-0";
+
+/** Replaces a button's label for a moment after its save went through. */
+function AddedLabel() {
+  return (
+    <span className="inline-flex items-center gap-1.5 transition-none animate-in duration-200 ease-spring fade-in-0 zoom-in-95">
+      <HugeiconsIcon icon={Tick02Icon} />
+      Added
+    </span>
   );
 }
 
@@ -652,7 +464,6 @@ function RecordForm({
   prefill,
   onSaved,
   onDone,
-  onCancel,
   onOpenRecord,
 }: {
   mode: "add" | "edit";
@@ -665,10 +476,10 @@ function RecordForm({
   onSaved: () => void;
   /** Called when a save should also close the form. */
   onDone: () => void;
-  onCancel: () => void;
   onOpenRecord: (record: WalletRecord) => void;
 }) {
   const isEdit = mode === "edit" && !!initialRecord;
+  const uid = useId();
   // A copy of a paired transfer starts as the same transfer, from the sending side.
   const initialLegs = !isEdit && initialRecord ? transferLegs(initialRecord) : null;
   const signedType = (r?: WalletRecord): RecordType => (r?.recordType === "income" ? "income" : "expense");
@@ -696,6 +507,8 @@ function RecordForm({
   const [placeName, setPlaceName] = useState(() => initialRecord?.place?.name ?? "");
   const [placeAddress, setPlaceAddress] = useState(() => initialRecord?.place?.address ?? "");
   const [unlinkTransfer, setUnlinkTransfer] = useState(false);
+  // Place and status are rarely changed, so they start folded away unless one is set.
+  const [showMore, setShowMore] = useState(() => !!placeName || !!placeAddress || recordState !== "cleared");
 
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [debouncedNote, setDebouncedNote] = useState(note);
@@ -704,6 +517,13 @@ function RecordForm({
   const [showPayerSuggestions, setShowPayerSuggestions] = useState(false);
   const [debouncedPayer, setDebouncedPayer] = useState(payer);
   const payerBlurTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The button that just saved a record while keeping the form open; it confirms for a moment.
+  const [added, setAdded] = useState<"another" | "sameDate" | null>(null);
+  useEffect(() => {
+    if (!added) return;
+    const t = setTimeout(() => setAdded(null), 1500);
+    return () => clearTimeout(t);
+  }, [added]);
 
   const selectedAccount = accounts.find((a) => a.id === accountId);
   const currencyCode = selectedAccount?.balance.currencyCode ?? initialRecord?.amount.currencyCode ?? "INR";
@@ -926,354 +746,312 @@ function RecordForm({
       onSaved();
       if (addAnother === "sameDate") {
         setAmount(undefined); setAmountExpr(null); setNote(""); setPayer(""); setCategoryId(""); setLabelIds([]); setPlaceName(""); setPlaceAddress("");
+        setAdded("sameDate");
       } else if (addAnother) {
         setAmount(undefined); setAmountExpr(null); setNote(""); setPayer(""); setCategoryId(""); setLabelIds([]); setPlaceName(""); setPlaceAddress("");
         setRecordDate(new Date());
+        setAdded("another");
       } else {
         onDone();
       }
     },
   });
 
-  const error = submitError instanceof Error ? submitError.message : "";
-
   function submit(addAnother: boolean | "sameDate") {
+    setAdded(null);
     resetSubmitError();
     runSubmit(addAnother);
   }
 
+  const noteOpen = showSuggestions && (suggestions.length > 0 || noteSuggestionsLoading);
+  // Shown while folded, so a value filled in by a suggestion is never hidden.
+  const moreSummary = [placeName.trim() || placeAddress.trim(), RECORD_STATES.find((s) => s.id === recordState)?.label].filter(Boolean).join(" · ");
+  const payerOpen = showPayerSuggestions && (apiPayerSuggestions.length > 0 || payerSuggestionsLoading);
+
   return (
-    <div className="flex flex-col flex-1 min-h-0">
-      {/* Body */}
-      <div className="px-4 sm:px-6 py-5 flex-1 min-h-0 overflow-y-auto">
-        <div className="flex flex-col lg:flex-row gap-6">
-          {/* Left column */}
-          <div className="flex-1 space-y-4">
-            {isTransferRecord ? (
-              <div className="space-y-2">
-                <p className="rounded-lg bg-card px-3 py-2.5 text-sm text-muted">
-                  {pairedTransfer
-                    ? "Paired transfer: the amount, date and status are locked because a linked record exists on another account."
-                    : "Unpaired transfer"}
-                </p>
-                <ToggleRow
-                  label="Remove transfer link"
-                  description="Turns this into a regular record and sets its category to Unknown"
-                  checked={unlinkTransfer}
-                  onChange={setUnlinkTransfer}
-                />
-              </div>
-            ) : (
-              <Tabs value={recordType} onValueChange={(v) => changeType(v as RecordType)}>
-                <TabsList className="bg-card w-full">
-                  <TabsTrigger
-                    value="expense"
-                    className="flex-1 data-[state=active]:bg-danger data-[state=active]:text-white"
-                  >
-                    Expense
-                  </TabsTrigger>
-                  <TabsTrigger
-                    value="income"
-                    className="flex-1 data-[state=active]:bg-success data-[state=active]:text-white"
-                  >
-                    Income
-                  </TabsTrigger>
-                  {!isEdit && (
-                    <TabsTrigger value="transfer" className="flex-1">
-                      Transfer
-                    </TabsTrigger>
-                  )}
-                </TabsList>
-              </Tabs>
-            )}
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className={cn(SCROLL_AREA, "flex flex-col gap-4")}>
+        {isTransferRecord ? (
+          <>
+            <Alert>
+              <HugeiconsIcon icon={ArrowLeftRightIcon} className="size-5" />
+              <AlertDescription>
+                {pairedTransfer
+                  ? "Paired transfer: the amount, date and status are locked because a linked record exists on another account."
+                  : "Unpaired transfer"}
+              </AlertDescription>
+            </Alert>
+            <ToggleRow
+              label="Remove transfer link"
+              description="Turns this into a regular record and sets its category to Unknown"
+              checked={unlinkTransfer}
+              onChange={setUnlinkTransfer}
+            />
+          </>
+        ) : (
+          <ToggleGroup
+            type="single"
+            variant="segmented"
+            aria-label="Record type"
+            value={recordType}
+            // Radix sends "" when the selected item is pressed again; a record always has a type.
+            onValueChange={(v) => { if (v) changeType(v as RecordType); }}
+          >
+            <ToggleGroupItem value="expense">Expense</ToggleGroupItem>
+            <ToggleGroupItem value="income">Income</ToggleGroupItem>
+            {!isEdit && <ToggleGroupItem value="transfer">Transfer</ToggleGroupItem>}
+          </ToggleGroup>
+        )}
 
-            <fieldset disabled={pairedTransfer} className="min-w-0 disabled:opacity-60">
-
-              <label className="block text-xs font-semibold text-foreground mb-1.5 pl-3">
-                Amount <span className="text-danger">*</span>
-              </label>
-              <div className="flex gap-2">
-                <div className="flex flex-1 rounded-lg border-0 bg-card overflow-hidden">
-                  <button
-                    type="button"
-                    onClick={() => { setAmountExpr(null); setAmount((v) => Math.max(0, (v ?? 0) - 1)); }}
-                    className="px-3 py-2 text-muted hover:text-foreground hover:bg-default transition-colors text-lg leading-none"
-                  >
-                    −
-                  </button>
-                  <input
-                    type="text"
-                    value={amountExpr ?? (amount ?? "")}
-                    onChange={(e) => {
-                      const text = e.target.value;
-                      setAmountExpr(text);
-                      if (text.trim() === "") { setAmount(undefined); return; }
-                      const result = evaluateExpression(text);
-                      if (result !== undefined) setAmount(Math.abs(result));
-                    }}
-                    onKeyDown={(e) => {
-                      // Enter applies a calculation instead of submitting the form.
-                      if (e.key === "Enter" && isCalculation) { e.preventDefault(); setAmountExpr(null); }
-                    }}
-                    onBlur={() => setAmountExpr(null)}
-                    placeholder="0.00"
-                    aria-label="Amount"
-                    className="flex-1 min-w-0 bg-transparent text-center text-foreground text-sm focus:outline-none px-2 py-2"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => { setAmountExpr(null); setAmount((v) => (v ?? 0) + 1); }}
-                    className="px-3 py-2 text-muted hover:text-foreground hover:bg-default transition-colors text-lg leading-none"
-                  >
-                    +
-                  </button>
-                </div>
-                <div className="w-20 flex items-center justify-center rounded-lg border-0 bg-card px-3 text-sm font-mono text-muted">
-                  {currencyCode}
-                </div>
-              </div>
-              {isCalculation && (
-                <p className={`text-xs mt-1 pl-3 tabular-nums ${amountExprResult === undefined ? "text-muted" : "text-foreground"}`}>
-                  {amountExprResult === undefined ? "Keep typing…" : `= ${amountExprResult}`}
-                  {amountExprResult !== undefined && amountExprResult < 0 && <span className="text-muted"> (saved as {Math.abs(amountExprResult)})</span>}
-                </p>
-              )}
-            </fieldset>
-
-            <div>
-              <label className="block text-xs font-semibold text-foreground mb-1.5 pl-3">Account</label>
-              <AccountSelect accounts={accountOptions} value={accountId} onChange={setAccountId} disabled={accountLocked} />
-              {accountLocked && <p className="text-xs text-muted mt-1 pl-3">Records on bank-synced accounts can&apos;t be moved.</p>}
-            </div>
-
-            {isNewTransfer && (
-              <div>
-                <label className="block text-xs font-semibold text-foreground mb-1.5 pl-3">To Account <span className="text-danger">*</span></label>
-                <AccountSelect
-                  accounts={accounts.filter((a) => a.id !== accountId)}
-                  value={toAccountId}
-                  onChange={setToAccountId}
-                  placeholder="Select account"
-                />
-              </div>
-            )}
-
-            {recordType !== "transfer" && (
-              <div>
-                <label className="block text-xs font-semibold text-foreground mb-1.5 pl-3">Category</label>
-                <CategorySelect categories={filteredCategories} value={categoryId} onChange={setCategoryId} />
-              </div>
-            )}
-
-            <fieldset disabled={pairedTransfer} className="min-w-0 disabled:opacity-60">
-              <label className="block text-xs font-semibold text-foreground mb-1.5 pl-3">Date &amp; Time</label>
-              <DateTimePicker value={recordDate} onChange={setRecordDate} />
-              <div className="flex gap-2 mt-2">
-                <button
-                  type="button"
-                  onClick={setDateToday}
-                  className="text-xs px-2.5 py-1 rounded-full border-0 bg-card text-muted hover:text-foreground hover:bg-default transition-colors"
-                >
-                  Today
-                </button>
-                <button
-                  type="button"
-                  onClick={setDateYesterday}
-                  className="text-xs px-2.5 py-1 rounded-full border-0 bg-card text-muted hover:text-foreground hover:bg-default transition-colors"
-                >
-                  Yesterday
-                </button>
-                <div className="flex gap-1 ml-auto">
-                  <button
-                    type="button"
-                    onClick={() => shiftDate(-1)}
-                    aria-label="Previous day"
-                    className="p-1 rounded-full border-0 bg-card text-muted hover:text-foreground hover:bg-default transition-colors"
-                  >
-                    <HugeiconsIcon icon={ArrowLeft01Icon} className="size-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => shiftDate(1)}
-                    aria-label="Next day"
-                    className="p-1 rounded-full border-0 bg-card text-muted hover:text-foreground hover:bg-default transition-colors"
-                  >
-                    <HugeiconsIcon icon={ArrowRight01Icon} className="size-4" />
-                  </button>
-                </div>
-              </div>
-            </fieldset>
-          </div>
-
-          {/* Right column */}
-          <div className="lg:w-72 space-y-4">
-            <div className="relative">
-              <label className="block text-xs font-semibold text-foreground mb-1.5 pl-3">Note</label>
-              <Textarea
-                placeholder="Describe your record"
-                value={note}
-                maxLength={255}
-                onChange={(e) => { setNote(e.target.value); setShowSuggestions(true); }}
-                onFocus={() => note.trim() && setShowSuggestions(true)}
-                onBlur={handleNoteBlur}
-                aria-label="Note"
-                aria-autocomplete="list"
-                aria-expanded={showSuggestions && (suggestions.length > 0 || noteSuggestionsLoading)}
-                aria-busy={noteSuggestionsLoading}
-                rows={3}
-                className="text-foreground placeholder:text-muted rounded-lg resize-none"
-              />
-              {showSuggestions && (suggestions.length > 0 || noteSuggestionsLoading) && (
-                <div onMouseDown={handleSuggestionMouseDown} className="absolute left-0 right-0 top-full mt-1 z-50 rounded-lg border-0 bg-card shadow-lg overflow-hidden">
-                  {noteSuggestionsLoading && <SuggestionsSpinner />}
-                  {suggestions.map((r) => {
-                    const positive = r.amount.value > 0;
-                    return (
-                      <div key={r.id} className="flex items-center hover:bg-default transition-colors">
-                        <button type="button" onClick={() => applySuggestion(r)} className="flex-1 px-3 py-2.5 text-left min-w-0">
-                          <p className="text-sm font-medium text-foreground truncate">{r.note || "—"}</p>
-                          {(r.counterParty || r.category) && (
-                            <p className="text-xs text-muted truncate">
-                              {[r.counterParty, r.category?.name].filter(Boolean).join(" · ")}
-                            </p>
-                          )}
-                          <div className="flex items-center justify-between gap-2 mt-0.5">
-                            <p className="text-xs text-muted truncate">{r.accountName}{r.category ? ` · ${r.category.name}` : ""}</p>
-                            <span className={`text-xs font-mono shrink-0 ${positive ? "text-success" : "text-danger"}`}>
-                              {positive ? "+" : ""}{formatMoney(r.amount.value, r.amount.currencyCode)}
-                            </span>
-                          </div>
-                        </button>
-                        <button type="button" onClick={() => onOpenRecord(r)} title="Go to this record" className="px-2 py-2.5 text-muted hover:text-foreground transition-colors shrink-0">
-                          <svg xmlns="http://www.w3.org/2000/svg" className="size-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-                          </svg>
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            <div className="relative">
-              <label className="block text-xs font-semibold text-foreground mb-1.5 pl-3">Payer</label>
+        <FieldSet disabled={pairedTransfer} className="min-w-0">
+          <div className={cn(AMOUNT_CARD, "transition-shadow has-[input:focus-visible]:ring-3 has-[input:focus-visible]:ring-ring")}>
+            <FieldLabel htmlFor={`${uid}-amount`} className="text-xs font-normal text-muted-foreground">Amount ({currencyCode})</FieldLabel>
+            <div className="flex w-full items-center gap-2">
+              <Button
+                variant="secondary"
+                size="icon-sm"
+                aria-label="Decrease amount by 1"
+                onClick={() => { setAmountExpr(null); setAmount((v) => Math.max(0, (v ?? 0) - 1)); }}
+              >
+                <HugeiconsIcon icon={MinusSignIcon} />
+              </Button>
               <Input
-                value={payer}
-                maxLength={255}
-                onChange={(e) => { setPayer(e.target.value); setShowPayerSuggestions(true); }}
-                onFocus={() => payer.trim() && setShowPayerSuggestions(true)}
-                onBlur={handlePayerBlur}
-                aria-label="Payer"
-                aria-autocomplete="list"
-                aria-expanded={showPayerSuggestions && (apiPayerSuggestions.length > 0 || payerSuggestionsLoading)}
-                aria-busy={payerSuggestionsLoading}
-                className="text-foreground placeholder:text-muted rounded-lg"
+                id={`${uid}-amount`}
+                type="text"
+                autoComplete="off"
+                required
+                value={amountExpr ?? (amount ?? "")}
+                onChange={(e) => {
+                  const text = e.target.value;
+                  setAmountExpr(text);
+                  if (text.trim() === "") { setAmount(undefined); return; }
+                  const result = evaluateExpression(text);
+                  if (result !== undefined) setAmount(Math.abs(result));
+                }}
+                onKeyDown={(e) => {
+                  // Enter applies a calculation instead of submitting the form.
+                  if (e.key === "Enter" && isCalculation) { e.preventDefault(); setAmountExpr(null); }
+                }}
+                onBlur={() => setAmountExpr(null)}
+                placeholder="0.00"
+                className={cn(
+                  // globals.css exempts text-3xl from the 16px touch size; keep the two in step.
+                  "h-12 flex-1 bg-transparent px-0 text-center text-3xl font-semibold tabular-nums focus-visible:ring-0 md:text-3xl pointer-coarse:h-12",
+                  recordType === "income" && "text-success"
+                )}
               />
-              {showPayerSuggestions && (apiPayerSuggestions.length > 0 || payerSuggestionsLoading) && (
-                <div onMouseDown={handlePayerSuggestionMouseDown} className="absolute left-0 right-0 top-full mt-1 z-50 rounded-lg border-0 bg-card shadow-lg overflow-hidden">
-                  {payerSuggestionsLoading && <SuggestionsSpinner />}
-                  {apiPayerSuggestions.map((name) => (
-                    <button
-                      key={name}
-                      type="button"
-                      onClick={() => { setPayer(name); setShowPayerSuggestions(false); }}
-                      className="w-full px-3 py-2.5 text-left text-sm text-foreground hover:bg-default transition-colors truncate"
-                    >
-                      {name}
-                    </button>
-                  ))}
-                </div>
-              )}
+              <Button
+                variant="secondary"
+                size="icon-sm"
+                aria-label="Increase amount by 1"
+                onClick={() => { setAmountExpr(null); setAmount((v) => (v ?? 0) + 1); }}
+              >
+                <HugeiconsIcon icon={Add01Icon} />
+              </Button>
             </div>
+            {/* Always takes up its line, so the form doesn't move when a calculation starts. */}
+            <p className="min-h-5 text-xs text-muted-foreground tabular-nums">
+              {isCalculation && (amountExprResult === undefined ? "Keep typing…" : `= ${amountExprResult}`)}
+              {isCalculation && amountExprResult !== undefined && amountExprResult < 0 && ` (saved as ${Math.abs(amountExprResult)})`}
+            </p>
+          </div>
+        </FieldSet>
 
-            <div>
-              <label className="block text-xs font-semibold text-foreground mb-1.5 pl-3">Labels</label>
-              <LabelSelect labels={labels} value={labelIds} onChange={setLabelIds} onCreate={createLabel} />
-            </div>
+        {/* Before the account and category: picking an earlier record here fills those in. */}
+        <div className={ROW_GROUP}>
+          <FormRow label="Note" htmlFor={`${uid}-note`}>
+            <Textarea
+              id={`${uid}-note`}
+              placeholder="Describe your record"
+              value={note}
+              maxLength={255}
+              onChange={(e) => { setNote(e.target.value); setShowSuggestions(true); }}
+              onFocus={() => note.trim() && setShowSuggestions(true)}
+              onBlur={handleNoteBlur}
+              aria-autocomplete="list"
+              aria-expanded={noteOpen}
+              aria-busy={noteSuggestionsLoading}
+              rows={2}
+              className={cn(ROW_CONTROL, "field-sizing-content max-h-32 min-h-16 py-3")}
+            />
+            {noteOpen && (
+              <Suggestions loading={noteSuggestionsLoading} onMouseDown={handleSuggestionMouseDown}>
+                {suggestions.map((r) => {
+                  const positive = r.amount.value > 0;
+                  return (
+                    <div key={r.id} className="flex items-center gap-1">
+                      <button type="button" onClick={() => applySuggestion(r)} className={SUGGESTION_BUTTON}>
+                        <span className="flex items-baseline justify-between gap-2">
+                          <span className="truncate font-medium">{r.note || "—"}</span>
+                          <span className={cn("shrink-0 text-xs tabular-nums", positive && "text-success")}>
+                            {positive ? "+" : ""}{formatMoney(r.amount.value, r.amount.currencyCode)}
+                          </span>
+                        </span>
+                        <span className="block truncate text-xs text-muted-foreground">
+                          {[r.counterParty, r.category?.name, r.accountName].filter(Boolean).join(" · ")}
+                        </span>
+                      </button>
+                      <Button variant="ghost" size="icon-sm" aria-label="Go to this record" title="Go to this record" onClick={() => onOpenRecord(r)}>
+                        <HugeiconsIcon icon={ArrowRight01Icon} />
+                      </Button>
+                    </div>
+                  );
+                })}
+              </Suggestions>
+            )}
+          </FormRow>
 
-            <div>
-              <label className="block text-xs font-semibold text-foreground mb-1.5 pl-3">Place</label>
-              <div className="space-y-2">
-                <Input
-                  value={placeName}
-                  onChange={(e) => setPlaceName(e.target.value)}
-                  maxLength={255}
-                  placeholder="Name"
-                  aria-label="Place name"
-                  className="text-foreground placeholder:text-muted rounded-lg"
-                />
-                <Input
-                  value={placeAddress}
-                  onChange={(e) => setPlaceAddress(e.target.value)}
-                  maxLength={255}
-                  placeholder="Address"
-                  aria-label="Place address"
-                  className="text-foreground placeholder:text-muted rounded-lg"
-                />
+          <FormRow label="Payer" htmlFor={`${uid}-payer`}>
+            <Input
+              id={`${uid}-payer`}
+              value={payer}
+              maxLength={255}
+              autoComplete="off"
+              placeholder="Add payer"
+              onChange={(e) => { setPayer(e.target.value); setShowPayerSuggestions(true); }}
+              onFocus={() => payer.trim() && setShowPayerSuggestions(true)}
+              onBlur={handlePayerBlur}
+              aria-autocomplete="list"
+              aria-expanded={payerOpen}
+              aria-busy={payerSuggestionsLoading}
+              className={ROW_CONTROL}
+            />
+            {payerOpen && (
+              <Suggestions loading={payerSuggestionsLoading} onMouseDown={handlePayerSuggestionMouseDown}>
+                {apiPayerSuggestions.map((name) => (
+                  <button
+                    key={name}
+                    type="button"
+                    onClick={() => { setPayer(name); setShowPayerSuggestions(false); }}
+                    className={cn(SUGGESTION_BUTTON, "flex-none truncate")}
+                  >
+                    {name}
+                  </button>
+                ))}
+              </Suggestions>
+            )}
+          </FormRow>
+        </div>
+
+        <div className={ROW_GROUP}>
+          <FormRow label={isNewTransfer ? "From" : "Account"} htmlFor={`${uid}-account`} disabled={accountLocked}>
+            <AccountSelect id={`${uid}-account`} className={ROW_CONTROL} accounts={accountOptions} value={accountId} onChange={setAccountId} disabled={accountLocked} />
+            {accountLocked && <FieldDescription className="px-2 pb-3">Records on bank-synced accounts can&apos;t be moved.</FieldDescription>}
+          </FormRow>
+
+          {isNewTransfer && (
+            <FormRow label="To" htmlFor={`${uid}-to-account`}>
+              <AccountSelect
+                id={`${uid}-to-account`}
+                className={ROW_CONTROL}
+                accounts={accounts.filter((a) => a.id !== accountId)}
+                value={toAccountId}
+                onChange={setToAccountId}
+              />
+            </FormRow>
+          )}
+
+          {recordType !== "transfer" && (
+            <FormRow label="Category" htmlFor={`${uid}-category`}>
+              <CategorySelect id={`${uid}-category`} className={ROW_CONTROL} categories={filteredCategories} value={categoryId} onChange={setCategoryId} />
+            </FormRow>
+          )}
+
+          <FieldSet disabled={pairedTransfer} className="min-w-0 gap-0">
+            <FormRow label="Date" htmlFor={`${uid}-date`} disabled={pairedTransfer}>
+              <DateTimePicker id={`${uid}-date`} className={ROW_CONTROL} value={recordDate} onChange={setRecordDate} />
+            </FormRow>
+            <div className="flex items-center gap-2 pr-3 pb-3">
+              <Button variant="secondary" size="sm" onClick={setDateToday}>Today</Button>
+              <Button variant="secondary" size="sm" onClick={setDateYesterday}>Yesterday</Button>
+              <div className="ml-auto flex gap-2">
+                <Button variant="secondary" size="icon-sm" aria-label="Previous day" onClick={() => shiftDate(-1)}>
+                  <HugeiconsIcon icon={ArrowLeft01Icon} />
+                </Button>
+                <Button variant="secondary" size="icon-sm" aria-label="Next day" onClick={() => shiftDate(1)}>
+                  <HugeiconsIcon icon={ArrowRight01Icon} />
+                </Button>
               </div>
             </div>
+          </FieldSet>
 
-            <div>
-              <label className="block text-xs font-semibold text-foreground mb-1.5 pl-3">Payment status</label>
+          <FormRow label="Labels" htmlFor={`${uid}-labels`}>
+            <LabelSelect id={`${uid}-labels`} className={ROW_CONTROL} labels={labels} value={labelIds} onChange={setLabelIds} onCreate={createLabel} />
+          </FormRow>
+        </div>
+
+        <div className={ROW_GROUP}>
+          <button
+            type="button"
+            aria-expanded={showMore}
+            aria-controls={`${uid}-more`}
+            onClick={() => setShowMore((v) => !v)}
+            className="group -ml-4 flex min-h-11 items-center gap-3 rounded-xl px-4 text-left text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring focus-visible:ring-inset"
+          >
+            <span className="shrink-0">More details</span>
+            <span className="ml-auto min-w-0 truncate text-muted-foreground">{showMore ? "" : moreSummary}</span>
+            <HugeiconsIcon
+              icon={ArrowDown01Icon}
+              className="size-4 shrink-0 text-muted-foreground transition-transform duration-300 ease-spring group-aria-[expanded=false]:-rotate-90 motion-reduce:transition-none"
+            />
+          </button>
+          <div id={`${uid}-more`} hidden={!showMore} className="divide-y transition-none animate-in fade-in-0 duration-200">
+            <FormRow label="Place" htmlFor={`${uid}-place`}>
+              <Input
+                id={`${uid}-place`}
+                value={placeName}
+                onChange={(e) => setPlaceName(e.target.value)}
+                maxLength={255}
+                placeholder="Add place"
+                className={ROW_CONTROL}
+              />
+            </FormRow>
+            <FormRow label="Address" htmlFor={`${uid}-address`}>
+              <Input
+                id={`${uid}-address`}
+                value={placeAddress}
+                onChange={(e) => setPlaceAddress(e.target.value)}
+                maxLength={255}
+                placeholder="Add address"
+                className={ROW_CONTROL}
+              />
+            </FormRow>
+            <FormRow label="Status" htmlFor={`${uid}-status`} disabled={pairedTransfer}>
               <Select value={recordState} onValueChange={(v) => setRecordState(v as EditableState)} disabled={pairedTransfer}>
-                <SelectTrigger className="w-full rounded-lg">
+                <SelectTrigger id={`${uid}-status`} className={ROW_CONTROL}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {RECORD_STATES.map((s) => (
-                    <SelectItem key={s.id} value={s.id} className="text-foreground focus:bg-default focus:text-foreground">
-                      {s.label}
-                    </SelectItem>
-                  ))}
+                  <SelectGroup>
+                    {RECORD_STATES.map((s) => <SelectItem key={s.id} value={s.id}>{s.label}</SelectItem>)}
+                  </SelectGroup>
                 </SelectContent>
               </Select>
-            </div>
+            </FormRow>
           </div>
         </div>
-
-        {error && (
-          <div className="mt-4 rounded-lg border border-danger/30 bg-danger-soft px-4 py-3 text-sm text-danger-soft-foreground">
-            {error}
-          </div>
-        )}
       </div>
 
-      {/* Footer */}
-      <div className="px-4 sm:px-6 pb-6 pt-2 flex flex-col sm:flex-row gap-2 shrink-0">
-        {mode === "add" && (
-          <div className="grid grid-cols-2 gap-2 sm:contents">
-            <Button
-              variant="card"
-              className="sm:flex-1"
-              onClick={() => submit(true)}
-              disabled={!canSubmit || submitting}
-            >
-              Add another
-            </Button>
-            <Button
-              variant="card"
-              className="sm:flex-1"
-              onClick={() => submit("sameDate")}
-              disabled={!canSubmit || submitting}
-            >
-              Add, keep date
-            </Button>
-          </div>
-        )}
-        <Button
-          className={mode === "add" ? "sm:flex-1" : "w-full"}
-          onClick={() => submit(false)}
-          disabled={!canSubmit || submitting}
-        >
-          {submitting ? (
-            <span className="flex items-center gap-2">
-              <HugeiconsIcon icon={Loading03Icon} className="size-4 animate-spin" /> Saving…
-            </span>
-          ) : (
-            mode === "edit" ? "Save changes" : "Add record"
+      {/* Outside the scrolling part, so a failed save is always in view. */}
+      <div className={cn(MODAL_FOOTER, "flex flex-col gap-2")}>
+        <ErrorBox error={submitError} />
+        <div className="flex flex-col gap-2 sm:flex-row">
+          {mode === "add" && (
+            <div className="grid grid-cols-2 gap-2 sm:contents">
+              <Button variant="secondary" className={cn(FOOTER_BUTTON, added === "another" && "disabled:opacity-100")} onClick={() => submit(true)} disabled={!canSubmit || submitting}>
+                {added === "another" ? <AddedLabel /> : <><HugeiconsIcon icon={Add01Icon} data-icon="inline-start" />Add another</>}
+              </Button>
+              <Button variant="secondary" className={cn(FOOTER_BUTTON, added === "sameDate" && "disabled:opacity-100")} onClick={() => submit("sameDate")} disabled={!canSubmit || submitting}>
+                {added === "sameDate" ? <AddedLabel /> : <><HugeiconsIcon icon={Calendar03Icon} data-icon="inline-start" />Add, keep date</>}
+              </Button>
+            </div>
           )}
-        </Button>
+          <span role="status" className="sr-only">{added ? "Record added" : ""}</span>
+          <Button className={cn(FOOTER_BUTTON, "max-sm:flex-none")} onClick={() => submit(false)} disabled={!canSubmit || submitting}>
+            {submitting ? <Spinner data-icon="inline-start" /> : <HugeiconsIcon icon={Tick02Icon} data-icon="inline-start" />}
+            {submitting ? "Saving…" : mode === "edit" ? "Save changes" : "Add record"}
+          </Button>
+        </div>
       </div>
     </div>
   );

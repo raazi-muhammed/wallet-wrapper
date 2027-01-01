@@ -16,9 +16,10 @@ import {
 } from "@/components/ui/command";
 import { Button } from "@/components/ui/button";
 import { useHoverPrefetch } from "@/hooks/use-hover-prefetch";
-import { getAccountIcon } from "@/lib/utils";
+import { cn, getAccountIcon } from "@/lib/utils";
 import { formatMoney } from "@/lib/format";
 import type { Account } from "../actions";
+import { IconTile } from "./IconTile";
 import { useDashboard } from "./DashboardProvider";
 
 function formatType(type: string) {
@@ -74,9 +75,9 @@ export function AccountSearch({ accounts }: { accounts: Account[] }) {
         title="Search accounts (⌘K)"
         aria-expanded={open}
         onClick={() => setOpen(true)}
-        className="rounded-full text-muted hover:bg-secondary dark:hover:bg-secondary aria-expanded:bg-secondary focus-visible:border-transparent focus-visible:ring-0"
+        className="text-muted-foreground"
       >
-        <HugeiconsIcon icon={Search01Icon} className="size-4" />
+        <HugeiconsIcon icon={Search01Icon} />
       </Button>
       <CommandDialog
         open={open}
@@ -86,7 +87,7 @@ export function AccountSearch({ accounts }: { accounts: Account[] }) {
         showCloseButton={false}
         filter={filterByKeywords}
       >
-        <CommandInput placeholder="Search accounts..." />
+        <CommandInput placeholder="Search accounts…" />
         <CommandList>
           <CommandEmpty>No accounts found.</CommandEmpty>
           {groups.map(([type, accs]) => (
@@ -101,12 +102,9 @@ export function AccountSearch({ accounts }: { accounts: Account[] }) {
                     onSelect={goTo}
                     {...prefetchOnHover(a.id)}
                   >
-                    <HugeiconsIcon
-                      icon={getAccountIcon(a.accountType, a.name)}
-                      style={a.color ? { color: a.color } : undefined}
-                    />
+                    <IconTile size="sm" icon={getAccountIcon(a.accountType, a.name)} color={a.color} />
                     <span className="truncate">{a.name}</span>
-                    <CommandShortcut className={`tracking-normal tabular-nums ${bal < 0 ? "text-danger" : ""}`}>
+                    <CommandShortcut className={cn("tabular-nums", bal < 0 && "text-destructive")}>
                       {formatMoney(bal, a.balance.currencyCode)}
                     </CommandShortcut>
                   </CommandItem>

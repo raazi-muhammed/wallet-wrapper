@@ -15,6 +15,9 @@ import {
   SIDEBAR_PX_MAX,
 } from "./DashboardProvider";
 
+/** A little longer than the sidebar's 200ms transition in globals.css. */
+const SIDEBAR_TOGGLE_MS = 250;
+
 // Below the md breakpoint there's no room for a side-by-side split — only
 // one of sidebar/detail is shown at a time, driven by the route
 // (`isDetailActive`, derived from the pathname so it's identical on the
@@ -55,7 +58,19 @@ function DashboardPanels({
   const { open, setOpen, isMobile } = useSidebar();
   const { session, tokenReady, sidebarWidthPx, setSidebarWidthPx } = useDashboard();
   const needsConnect = tokenReady && !session;
-  const isDetailActive = usePathname() !== "/" || needsConnect;
+  const pathname = usePathname();
+  const isDetailActive = pathname !== "/" || needsConnect;
+  // Turns on the phone push animation (globals.css) from the first navigation on.
+  const [initialPathname] = useState(pathname);
+  const [navigated, setNavigated] = useState(false);
+  if (!navigated && pathname !== initialPathname) setNavigated(true);
+  // Eases the dashboard in (globals.css) when it replaces the connect form. Holds
+  // the page the form was on and clears once you leave it, so phones don't replay
+  // the entrance as panes are shown.
+  const [connectPathname, setConnectPathname] = useState<string | null>(null);
+  if (needsConnect && connectPathname !== pathname) setConnectPathname(pathname);
+  if (!needsConnect && connectPathname !== null && connectPathname !== pathname) setConnectPathname(null);
+  const justConnected = !needsConnect && connectPathname === pathname;
   // `defaultSize` is a mount-only hint, not a controlled "current size" prop —
   // it must never be re-fed the live `sidebarWidthPx`. `onResize` updates
   // that state on every drag frame; passing the updated value straight back
@@ -70,9 +85,25 @@ function DashboardPanels({
   // width if the panel was collapsed since the page loaded.
   const openWidthPx = useRef(sidebarWidthPx);
 
+  const groupRef = useRef<HTMLDivElement>(null);
+  const toggleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (toggleTimer.current) clearTimeout(toggleTimer.current); }, []);
+
   useEffect(() => {
     const panel = sidebarPanelRef.current;
     if (!panel || panel.isCollapsed() === !open) return;
+    // Turns on the width transition (globals.css) for this toggle only, so
+    // dragging the handle still tracks the pointer.
+    const group = groupRef.current;
+    if (group) {
+      group.style.setProperty("--sidebar-open-width", `${openWidthPx.current}px`);
+      group.dataset.sidebarToggling = "true";
+      if (toggleTimer.current) clearTimeout(toggleTimer.current);
+      toggleTimer.current = setTimeout(() => {
+        toggleTimer.current = null;
+        delete group.dataset.sidebarToggling;
+      }, SIDEBAR_TOGGLE_MS);
+    }
     if (open) panel.resize(`${openWidthPx.current}px`);
     else panel.collapse();
   }, [open, sidebarPanelRef]);
@@ -80,6 +111,8 @@ function DashboardPanels({
   const handleSidebarResize = (size: PanelSize) => {
     // On phones the width comes from globals.css, not from the user.
     if (isMobile) return;
+    // Widths passed through while a toggle animates aren't ones to remember.
+    if (toggleTimer.current) return;
     const collapsed = sidebarPanelRef.current?.isCollapsed() ?? false;
     // Collapsed or reopened by the handle rather than a toggle.
     if (collapsed === open) setOpen(!collapsed);
@@ -96,7 +129,10 @@ function DashboardPanels({
           its sibling — do not override that back to `visible`, or overflow
           content is just clipped by the Group with nothing to scroll it. */}
       <ResizablePanelGroup
+        elementRef={groupRef}
         orientation="horizontal"
+        data-navigated={navigated}
+        data-connected={justConnected}
         style={{ height: "100dvh", overflow: "hidden" }}
       >
         <ResizablePanel
@@ -117,7 +153,7 @@ function DashboardPanels({
           {sidebar}
         </ResizablePanel>
         <ResizableHandle
-          className="hidden md:flex after:bg-transparent"
+          className="hidden md:flex -mx-1.25 z-30 after:bg-border"
           // Double-click resets to `defaultSize`, which is 0 if the page loaded collapsed.
           disableDoubleClick={!initialOpen}
         />

@@ -313,7 +313,7 @@
    it wins over text-size utilities. */
 @media (pointer: coarse) {
   /* The record amount is already larger than that. */
-  input:not(.text-2xl),
+  input:not(.text-3xl),
   textarea,
   select {
     font-size: 1rem;

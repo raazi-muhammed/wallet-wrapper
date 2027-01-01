@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Spinner } from "@/components/ui/spinner";
-import { getAccountIcon, getCategoryIcon } from "@/lib/utils";
+import { cn, getAccountIcon, getCategoryIcon } from "@/lib/utils";
 import type { Account, Category, Label } from "../actions";
 import { ErrorBox, LabelChip } from "./EditControls";
 import { IconTile } from "./IconTile";
@@ -20,8 +20,10 @@ import { IconTile } from "./IconTile";
 // ── Shared pieces ─────────────────────────────────────────────────────────────
 
 /** Looks like a field and opens a searchable list. Filtering is done by each picker, so cmdk only handles the keyboard. */
-function Picker({ id, disabled, open, onOpenChange, trigger, search, onSearchChange, searchPlaceholder, selectedValue, children }: {
+function Picker({ id, className, disabled, open, onOpenChange, trigger, search, onSearchChange, searchPlaceholder, selectedValue, children }: {
   id?: string;
+  /** Applies to the trigger. */
+  className?: string;
   disabled?: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -40,7 +42,10 @@ function Picker({ id, disabled, open, onOpenChange, trigger, search, onSearchCha
           id={id}
           type="button"
           disabled={disabled}
-          className="flex min-h-10 w-full items-center justify-between gap-2 rounded-lg bg-input px-3 py-1.5 text-left text-base outline-none transition-shadow focus-visible:ring-3 focus-visible:ring-ring disabled:opacity-50 pointer-coarse:min-h-11 md:text-sm"
+          className={cn(
+            "flex min-h-10 w-full items-center justify-between gap-2 rounded-lg bg-input px-3 py-1.5 text-left text-base outline-none transition-shadow focus-visible:ring-3 focus-visible:ring-ring disabled:opacity-50 pointer-coarse:min-h-11 md:text-sm",
+            className
+          )}
         >
           {trigger}
           <HugeiconsIcon icon={ChevronDownIcon} className="size-4 shrink-0 text-muted-foreground" />
@@ -72,8 +77,9 @@ function SelectedTick() {
 
 // ── Account ───────────────────────────────────────────────────────────────────
 
-export function AccountSelect({ id, accounts, value, onChange, placeholder = "Select account", disabled }: {
+export function AccountSelect({ id, className, accounts, value, onChange, placeholder = "Select account", disabled }: {
   id?: string;
+  className?: string;
   accounts: Account[];
   value: string;
   onChange: (id: string) => void;
@@ -90,6 +96,7 @@ export function AccountSelect({ id, accounts, value, onChange, placeholder = "Se
   return (
     <Picker
       id={id}
+      className={className}
       disabled={disabled}
       open={open}
       onOpenChange={setOpen}
@@ -121,8 +128,9 @@ export function AccountSelect({ id, accounts, value, onChange, placeholder = "Se
 
 // ── Category ──────────────────────────────────────────────────────────────────
 
-export function CategorySelect({ id, categories, value, onChange }: {
+export function CategorySelect({ id, className, categories, value, onChange }: {
   id?: string;
+  className?: string;
   categories: Category[];
   value: string;
   onChange: (id: string) => void;
@@ -165,6 +173,7 @@ export function CategorySelect({ id, categories, value, onChange }: {
   return (
     <Picker
       id={id}
+      className={className}
       open={open}
       onOpenChange={setOpen}
       search={search}
@@ -211,8 +220,9 @@ export function CategorySelect({ id, categories, value, onChange }: {
 
 type PickerItem = { id: string; name: string; color?: string };
 
-export function MultiSelect({ id, items, value, onChange, onCreate, placeholder = "Select…", noun = "items" }: {
+export function MultiSelect({ id, className, items, value, onChange, onCreate, placeholder = "Select…", noun = "items" }: {
   id?: string;
+  className?: string;
   items: PickerItem[];
   value: string[];
   onChange: (ids: string[]) => void;
@@ -250,6 +260,7 @@ export function MultiSelect({ id, items, value, onChange, onCreate, placeholder 
   return (
     <Picker
       id={id}
+      className={className}
       open={open}
       onOpenChange={setOpen}
       search={search}

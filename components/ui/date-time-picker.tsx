@@ -10,6 +10,11 @@ import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 
+/** How the picker shows its value; for read-only dates that should match it. */
+export function formatDateTime(date: Date) {
+  return format(date, "dd MMM yyyy, hh:mm a");
+}
+
 interface DateTimePickerProps {
   id?: string;
   value: Date;
@@ -53,7 +58,7 @@ export function DateTimePicker({ id, value, onChange, className }: DateTimePicke
           )}
         >
           <HugeiconsIcon icon={Calendar03Icon} className="size-4 shrink-0 text-muted-foreground" />
-          <span className="tabular-nums">{format(value, "dd MMM yyyy, hh:mm a")}</span>
+          <span className="tabular-nums">{formatDateTime(value)}</span>
         </button>
       </PopoverTrigger>
       <PopoverContent

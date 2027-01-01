@@ -4,17 +4,20 @@ import * as React from "react";
 import { format } from "date-fns";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Calendar03Icon } from "@hugeicons/core-free-icons";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 
 interface DateTimePickerProps {
+  id?: string;
   value: Date;
   onChange: (date: Date) => void;
   className?: string;
 }
 
-export function DateTimePicker({ value, onChange, className }: DateTimePickerProps) {
+export function DateTimePicker({ id, value, onChange, className }: DateTimePickerProps) {
   const [open, setOpen] = React.useState(false);
 
   function handleDaySelect(day: Date | undefined) {
@@ -42,20 +45,20 @@ export function DateTimePicker({ value, onChange, className }: DateTimePickerPro
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button
+          id={id}
           type="button"
           className={cn(
-            "w-full flex items-center gap-2 rounded-lg bg-card px-3 py-2.5 text-sm text-left text-foreground focus:outline-none focus:ring-2 focus:ring-accent",
+            "flex h-10 w-full items-center gap-2 rounded-lg bg-input px-3 text-left text-base outline-none transition-shadow focus-visible:ring-3 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 pointer-coarse:h-11 md:text-sm",
             className
           )}
         >
-          <HugeiconsIcon icon={Calendar03Icon} className="size-4 text-muted shrink-0" />
-          <span>{format(value, "dd MMM yyyy, hh:mm a")}</span>
+          <HugeiconsIcon icon={Calendar03Icon} className="size-4 shrink-0 text-muted-foreground" />
+          <span className="tabular-nums">{format(value, "dd MMM yyyy, hh:mm a")}</span>
         </button>
       </PopoverTrigger>
       <PopoverContent
-        className="w-auto p-0 border-0 bg-card shadow-xl"
+        className="w-auto p-0"
         align="start"
-        sideOffset={4}
       >
         <Calendar
           mode="single"
@@ -65,34 +68,32 @@ export function DateTimePicker({ value, onChange, className }: DateTimePickerPro
           captionLayout="dropdown"
           autoFocus
         />
-        <div className="flex items-center gap-2 border-t border-white/10 px-4 py-3">
-          <span className="text-xs text-muted">Time</span>
+        <div className="flex items-center gap-2 border-t px-4 py-3">
+          <span className="text-sm text-muted-foreground">Time</span>
           <div className="flex items-center gap-1 ml-auto">
-            <input
+            <Input
               type="number"
               min={0}
               max={23}
               value={String(value.getHours()).padStart(2, "0")}
+              aria-label="Hours"
               onChange={handleHours}
-              className="w-12 rounded-md bg-white/10 text-center text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-accent py-1 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+              className="w-12 px-0 text-center tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
             />
-            <span className="text-muted">:</span>
-            <input
+            <span className="text-muted-foreground">:</span>
+            <Input
               type="number"
               min={0}
               max={59}
               value={String(value.getMinutes()).padStart(2, "0")}
+              aria-label="Minutes"
               onChange={handleMinutes}
-              className="w-12 rounded-md bg-white/10 text-center text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-accent py-1 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+              className="w-12 px-0 text-center tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
             />
           </div>
-          <button
-            type="button"
-            onClick={() => setOpen(false)}
-            className="ml-3 text-xs text-accent font-medium hover:text-accent/80 transition-colors"
-          >
+          <Button size="sm" className="ml-2" onClick={() => setOpen(false)}>
             Done
-          </button>
+          </Button>
         </div>
       </PopoverContent>
     </Popover>

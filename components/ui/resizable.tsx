@@ -36,7 +36,7 @@ const ResizableHandle = ({
     // hard to grab with a mouse. The thin visible line is now purely the
     // `after:` pseudo-element, centered within this wider box.
     className={cn(
-      "relative flex w-2.5 items-center justify-center bg-transparent after:absolute after:inset-y-0 after:left-1/2 after:w-px after:-translate-x-1/2 after:bg-border hover:after:bg-sidebar-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-offset-1",
+      "relative flex w-2.5 items-center justify-center bg-transparent after:absolute after:inset-y-0 after:left-1/2 after:w-px after:-translate-x-1/2 after:bg-border after:transition-colors after:duration-200 hover:after:bg-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-offset-1",
       className
     )}
     {...props}

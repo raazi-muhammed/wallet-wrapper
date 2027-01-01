@@ -3,12 +3,15 @@
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Add01Icon, ArrowLeft01Icon, ChevronRightIcon } from "@hugeicons/core-free-icons";
+import { Add01Icon, ArrowLeft01Icon, ChevronRightIcon, Search01Icon } from "@hugeicons/core-free-icons";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ModalTemplate } from "@/templates/modal-template";
 import {
   patchBudgets,
@@ -19,10 +22,13 @@ import {
 } from "../actions";
 import type { Account, Budget, Category, Label, WalletColor } from "../actions";
 import type { PatchBudgetItem, PatchCategoryItem } from "@/lib/wallet-client";
-import { getAccountIcon } from "@/lib/utils";
+import { cn, getAccountIcon } from "@/lib/utils";
 import { accountsQuery, budgetsQuery, useCategories, useLabels } from "@/hooks/use-wallet-data";
 import { AccountForm } from "./AccountEditModal";
-import { ColorPicker, ErrorBox, FieldLabel, LabelChip, MultiSelect, ToggleRow, unwrap } from "./EditControls";
+import { ColorPicker, ErrorBox, FormActions, LabelChip, ToggleRow, unwrap } from "./EditControls";
+import { IconTile } from "./IconTile";
+import { EmptyNote } from "./Page";
+import { MultiSelect } from "./Pickers";
 import { useDashboard } from "./DashboardProvider";
 import { formatMoneyWhole } from "@/lib/format";
 import { BUDGET_TYPE_LABELS } from "@/lib/budgets";
@@ -49,50 +55,33 @@ function idsDiff(before: string[], after: string[]) {
 
 function ListRow({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="w-full flex items-center gap-3 px-3 py-2.5 text-left hover:bg-default transition-colors"
-    >
-      {children}
-      <HugeiconsIcon icon={ChevronRightIcon} className="size-4 text-muted shrink-0 ml-auto" />
-    </button>
+    <li>
+      <button
+        type="button"
+        onClick={onClick}
+        className="pressable-row flex min-h-12 w-full items-center gap-3 px-4 py-2 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring focus-visible:ring-inset"
+      >
+        {children}
+        <HugeiconsIcon icon={ChevronRightIcon} className="ml-auto size-4 shrink-0 text-muted-foreground" />
+      </button>
+    </li>
   );
 }
 
 function ListCard({ children }: { children: React.ReactNode }) {
-  return <div className="rounded-xl bg-card overflow-hidden divide-y divide-separator">{children}</div>;
+  return <ul className="flex flex-col divide-y overflow-hidden rounded-xl bg-card">{children}</ul>;
+}
+
+function RowTitle({ dimmed, children }: { dimmed?: boolean; children: React.ReactNode }) {
+  return <span className={cn("truncate text-sm", dimmed && "text-muted-foreground")}>{children}</span>;
 }
 
 function Swatch({ color }: { color?: string }) {
-  return <span className="size-3 rounded-full shrink-0" style={{ background: color ?? "var(--muted-foreground)" }} />;
-}
-
-function Muted({ children }: { children: React.ReactNode }) {
-  return <span className="text-xs text-muted shrink-0">{children}</span>;
+  return <span className="size-3 shrink-0 rounded-full" style={{ background: color ?? "var(--muted-foreground)" }} />;
 }
 
 function ListSkeleton() {
-  return (
-    <div className="space-y-2">
-      {[...Array(5)].map((_, i) => <Skeleton key={i} className="h-10 w-full rounded-lg" />)}
-    </div>
-  );
-}
-
-function SaveRow({ onCancel, onSave, pending, disabled, label = "Save changes" }: {
-  onCancel: () => void;
-  onSave: () => void;
-  pending: boolean;
-  disabled?: boolean;
-  label?: string;
-}) {
-  return (
-    <div className="grid grid-cols-2 gap-2">
-      <Button variant="card" onClick={onCancel}>Cancel</Button>
-      <Button onClick={onSave} disabled={pending || disabled}>{pending ? "Saving…" : label}</Button>
-    </div>
-  );
+  return <Skeleton className="h-80 w-full rounded-xl" />;
 }
 
 // ── Accounts ──────────────────────────────────────────────────────────────────
@@ -108,10 +97,10 @@ function AccountsTab({ onOpen }: { onOpen: (a: Account) => void }) {
     <ListCard>
       {sorted.map((a) => (
         <ListRow key={a.id} onClick={() => onOpen(a)}>
-          <HugeiconsIcon icon={getAccountIcon(a.accountType, a.name)} className="size-4 shrink-0" style={{ color: a.color ?? "currentColor" }} />
-          <span className={`text-sm truncate ${a.archived ? "text-muted" : "text-foreground"}`}>{a.name}</span>
-          {a.archived && <Muted>Archived</Muted>}
-          {a.isBankSync && <Muted>Bank sync</Muted>}
+          <IconTile size="sm" icon={getAccountIcon(a.accountType, a.name)} color={a.color} />
+          <RowTitle dimmed={a.archived}>{a.name}</RowTitle>
+          {a.archived && <Badge variant="outline">Archived</Badge>}
+          {a.isBankSync && <Badge variant="outline">Bank sync</Badge>}
         </ListRow>
       ))}
     </ListCard>
@@ -136,24 +125,27 @@ function CategoriesTab({ onOpen }: { onOpen: (c: Category) => void }) {
   }
 
   return (
-    <div className="space-y-3">
-      <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search categories…" className="rounded-lg" />
+    <div className="flex flex-col gap-5">
+      <InputGroup>
+        <InputGroupAddon><HugeiconsIcon icon={Search01Icon} /></InputGroupAddon>
+        <InputGroupInput aria-label="Search categories" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search categories" />
+      </InputGroup>
       {[...groups.entries()].map(([group, items]) => (
-        <div key={group} className="space-y-1.5">
-          <p className="text-xs font-semibold text-muted uppercase tracking-wider pl-3">{group}</p>
+        <div key={group} className="flex flex-col gap-2">
+          <h3 className="px-1 text-sm font-semibold">{group}</h3>
           <ListCard>
             {items.map((c) => (
               <ListRow key={c.id} onClick={() => onOpen(c)}>
                 <Swatch color={c.color} />
-                <span className="text-sm text-foreground truncate">{c.name}</span>
-                {c.customCategory && <Muted>Custom</Muted>}
-                {c.cardinality && c.cardinality !== "none" && <Muted>{c.cardinality}</Muted>}
+                <RowTitle>{c.name}</RowTitle>
+                {c.customCategory && <Badge variant="outline">Custom</Badge>}
+                {c.cardinality && c.cardinality !== "none" && <Badge variant="outline">{c.cardinality}</Badge>}
               </ListRow>
             ))}
           </ListCard>
         </div>
       ))}
-      {filtered.length === 0 && <p className="text-center text-sm text-muted py-6">No categories found</p>}
+      {filtered.length === 0 && <EmptyNote>No categories found</EmptyNote>}
     </div>
   );
 }
@@ -188,36 +180,38 @@ function CategoryForm({ category, onDone }: { category: Category; onDone: () => 
   });
 
   return (
-    <div className="space-y-4">
-      <div>
-        <FieldLabel>Name</FieldLabel>
-        <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} disabled={reset.has("name")} className="rounded-lg" />
-      </div>
-      <div className={reset.has("color") ? "opacity-50 pointer-events-none" : ""}>
-        <FieldLabel>Colour</FieldLabel>
+    <FieldGroup>
+      <Field>
+        <FieldLabel htmlFor="category-name">Name</FieldLabel>
+        <Input id="category-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} disabled={reset.has("name")} />
+      </Field>
+      <FieldSet disabled={reset.has("color")} className="disabled:opacity-50">
+        <FieldLegend variant="label">Colour</FieldLegend>
         <ColorPicker value={color} currentHex={category.color} onChange={setColor} />
-      </div>
-      <div>
-        <FieldLabel>Need / want</FieldLabel>
+      </FieldSet>
+      <Field>
+        <FieldLabel htmlFor="category-need-want">Need / want</FieldLabel>
         <Select value={cardinality} onValueChange={(v) => setCardinality(v as Cardinality)} disabled={reset.has("cardinality")}>
-          <SelectTrigger className="w-full rounded-lg"><SelectValue /></SelectTrigger>
+          <SelectTrigger id="category-need-want"><SelectValue /></SelectTrigger>
           <SelectContent>
-            {CARDINALITIES.map((c) => <SelectItem key={c.id} value={c.id}>{c.label}</SelectItem>)}
+            <SelectGroup>
+              {CARDINALITIES.map((c) => <SelectItem key={c.id} value={c.id}>{c.label}</SelectItem>)}
+            </SelectGroup>
           </SelectContent>
         </Select>
-      </div>
+      </Field>
       {isBase && (
-        <div className="space-y-2">
-          <FieldLabel>Restore system defaults</FieldLabel>
+        <FieldSet className="gap-2">
+          <FieldLegend variant="label">Restore system defaults</FieldLegend>
           <ToggleRow label="Default name" checked={reset.has("name")} onChange={(v) => toggleReset("name", v)} disabled={!category.customName && !reset.has("name")} />
           <ToggleRow label="Default colour" description="Uses the colour of the category's group" checked={reset.has("color")} onChange={(v) => toggleReset("color", v)} />
           <ToggleRow label="Default need / want" checked={reset.has("cardinality")} onChange={(v) => toggleReset("cardinality", v)} />
-        </div>
+        </FieldSet>
       )}
-      {category.parentName && <p className="text-xs text-muted pl-3">Subcategory of {category.parentName}</p>}
+      {category.parentName && <FieldDescription>Subcategory of {category.parentName}</FieldDescription>}
       <ErrorBox error={error} />
-      <SaveRow onCancel={onDone} onSave={() => save()} pending={isPending} disabled={!name.trim() && !reset.has("name")} />
-    </div>
+      <FormActions onCancel={onDone} onSave={() => save()} pending={isPending} disabled={!name.trim() && !reset.has("name")} />
+    </FieldGroup>
   );
 }
 
@@ -238,28 +232,30 @@ function SubcategoryForm({ parent, onDone }: { parent: Category; onDone: () => v
   });
 
   return (
-    <div className="space-y-4">
-      <div>
-        <FieldLabel>Name</FieldLabel>
-        <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoFocus className="rounded-lg" />
-      </div>
-      <div>
-        <FieldLabel>Colour (defaults to the parent&apos;s)</FieldLabel>
+    <FieldGroup>
+      <Field>
+        <FieldLabel htmlFor="subcategory-name">Name</FieldLabel>
+        <Input id="subcategory-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoFocus />
+      </Field>
+      <FieldSet>
+        <FieldLegend variant="label">Colour (defaults to the parent&apos;s)</FieldLegend>
         <ColorPicker value={color} onChange={setColor} />
-      </div>
-      <div>
-        <FieldLabel>Need / want</FieldLabel>
+      </FieldSet>
+      <Field>
+        <FieldLabel htmlFor="subcategory-need-want">Need / want</FieldLabel>
         <Select value={cardinality} onValueChange={(v) => setCardinality(v as Cardinality | "inherit")}>
-          <SelectTrigger className="w-full rounded-lg"><SelectValue /></SelectTrigger>
+          <SelectTrigger id="subcategory-need-want"><SelectValue /></SelectTrigger>
           <SelectContent>
-            <SelectItem value="inherit">Same as {parent.name}</SelectItem>
-            {CARDINALITIES.map((c) => <SelectItem key={c.id} value={c.id}>{c.label}</SelectItem>)}
+            <SelectGroup>
+              <SelectItem value="inherit">Same as {parent.name}</SelectItem>
+              {CARDINALITIES.map((c) => <SelectItem key={c.id} value={c.id}>{c.label}</SelectItem>)}
+            </SelectGroup>
           </SelectContent>
         </Select>
-      </div>
+      </Field>
       <ErrorBox error={error} />
-      <SaveRow onCancel={onDone} onSave={() => save()} pending={isPending} disabled={!name.trim()} label="Create" />
-    </div>
+      <FormActions onCancel={onDone} onSave={() => save()} pending={isPending} disabled={!name.trim()} label="Create" />
+    </FieldGroup>
   );
 }
 
@@ -270,7 +266,7 @@ function LabelsTab({ onOpen }: { onOpen: (l: Label) => void }) {
   const { data: labels, isLoading, error, refetch } = useLabels(session);
   if (error && !labels) return <ErrorBox error={error} onRetry={() => void refetch()} />;
   if (isLoading || !labels) return <ListSkeleton />;
-  if (labels.length === 0) return <p className="text-center text-sm text-muted py-6">No labels yet</p>;
+  if (labels.length === 0) return <EmptyNote>No labels yet</EmptyNote>;
 
   const sorted = [...labels].sort((a, b) => Number(a.archived) - Number(b.archived) || a.name.localeCompare(b.name));
   return (
@@ -278,7 +274,7 @@ function LabelsTab({ onOpen }: { onOpen: (l: Label) => void }) {
       {sorted.map((l) => (
         <ListRow key={l.id} onClick={() => onOpen(l)}>
           <LabelChip label={l} />
-          {l.archived && <Muted>Archived</Muted>}
+          {l.archived && <Badge variant="outline">Archived</Badge>}
         </ListRow>
       ))}
     </ListCard>
@@ -309,21 +305,21 @@ function LabelForm({ label, onDone }: { label?: Label; onDone: () => void }) {
   });
 
   return (
-    <div className="space-y-4">
-      <div>
-        <FieldLabel>Name</FieldLabel>
-        <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoFocus={!label} className="rounded-lg" />
-      </div>
-      <div>
-        <FieldLabel>Colour{label ? "" : " (random if not picked)"}</FieldLabel>
+    <FieldGroup>
+      <Field>
+        <FieldLabel htmlFor="label-name">Name</FieldLabel>
+        <Input id="label-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoFocus={!label} />
+      </Field>
+      <FieldSet>
+        <FieldLegend variant="label">Colour{label ? "" : " (random if not picked)"}</FieldLegend>
         <ColorPicker value={color} currentHex={label?.color} onChange={setColor} />
-      </div>
+      </FieldSet>
       {label && (
         <ToggleRow label="Archived" description="Hidden from label pickers" checked={archived} onChange={setArchived} />
       )}
       <ErrorBox error={error} />
-      <SaveRow onCancel={onDone} onSave={() => save()} pending={isPending} disabled={!name.trim()} label={label ? "Save changes" : "Create"} />
-    </div>
+      <FormActions onCancel={onDone} onSave={() => save()} pending={isPending} disabled={!name.trim()} label={label ? "Save changes" : "Create"} />
+    </FieldGroup>
   );
 }
 
@@ -334,18 +330,18 @@ function BudgetsTab({ onOpen }: { onOpen: (b: Budget) => void }) {
   const { data: budgets, isLoading, error, refetch } = useQuery(budgetsQuery(session));
   if (error && !budgets) return <ErrorBox error={error} onRetry={() => void refetch()} />;
   if (isLoading || !budgets) return <ListSkeleton />;
-  if (budgets.length === 0) return <p className="text-center text-sm text-muted py-6">No budgets yet</p>;
+  if (budgets.length === 0) return <EmptyNote>No budgets yet</EmptyNote>;
 
   const sorted = [...budgets].sort((a, b) => Number(a.closed) - Number(b.closed) || a.name.localeCompare(b.name));
   return (
     <ListCard>
       {sorted.map((b) => (
         <ListRow key={b.id} onClick={() => onOpen(b)}>
-          <span className="min-w-0">
-            <span className={`block text-sm truncate ${b.closed ? "text-muted" : "text-foreground"}`}>{b.name}</span>
-            <span className="block text-xs text-muted">{BUDGET_TYPE_LABELS[b.type]} · {formatMoneyWhole(b.limit, b.currencyCode)}</span>
+          <span className="flex min-w-0 flex-col">
+            <RowTitle dimmed={b.closed}>{b.name}</RowTitle>
+            <span className="truncate text-xs text-muted-foreground">{BUDGET_TYPE_LABELS[b.type]} · {formatMoneyWhole(b.limit, b.currencyCode)}</span>
           </span>
-          {b.closed && <Muted>Closed</Muted>}
+          {b.closed && <Badge variant="outline">Closed</Badge>}
         </ListRow>
       ))}
     </ListCard>
@@ -395,71 +391,75 @@ function BudgetForm({ budget, onDone }: { budget: Budget; onDone: () => void }) 
 
   if (readOnly) {
     return (
-      <div className="space-y-4">
-        <p className="text-sm text-muted">&ldquo;{budget.name}&rdquo; is a legacy all-time budget, which the API treats as read-only.</p>
-        <Button variant="card" className="w-full" onClick={onDone}>Back</Button>
+      <div className="flex flex-col gap-5">
+        <p className="text-sm text-muted-foreground">&ldquo;{budget.name}&rdquo; is a legacy all-time budget, which the API treats as read-only.</p>
+        <Button variant="secondary" onClick={onDone}>Back</Button>
       </div>
     );
   }
 
   return (
-    <div className="space-y-4">
-      <div>
-        <FieldLabel>Name</FieldLabel>
-        <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} className="rounded-lg" />
-      </div>
-      <div>
-        <FieldLabel>Limit ({budget.currencyCode})</FieldLabel>
-        <Input type="number" min={0} step="0.01" value={limit} onChange={(e) => setLimit(e.target.value)} className="rounded-lg" aria-invalid={limitInvalid} />
-        <p className="text-xs text-muted mt-1 pl-3">
-          {limitInvalid ? "The limit must be greater than zero." : "Changing it sets one limit for every period and removes per-period overrides."}
-        </p>
-      </div>
+    <FieldGroup>
+      <Field>
+        <FieldLabel htmlFor="budget-name">Name</FieldLabel>
+        <Input id="budget-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} />
+      </Field>
+      <Field data-invalid={limitInvalid}>
+        <FieldLabel htmlFor="budget-limit">Limit ({budget.currencyCode})</FieldLabel>
+        <Input id="budget-limit" type="number" min={0} step="0.01" value={limit} onChange={(e) => setLimit(e.target.value)} aria-invalid={limitInvalid} />
+        {limitInvalid
+          ? <FieldError>The limit must be greater than zero.</FieldError>
+          : <FieldDescription>Changing it sets one limit for every period and removes per-period overrides.</FieldDescription>}
+      </Field>
       {isCustom && (
         <div className="grid grid-cols-2 gap-2">
-          <div>
-            <FieldLabel>Start</FieldLabel>
-            <Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="rounded-lg" />
-          </div>
-          <div>
-            <FieldLabel>End</FieldLabel>
-            <Input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="rounded-lg" />
-          </div>
+          <Field>
+            <FieldLabel htmlFor="budget-start">Start</FieldLabel>
+            <Input id="budget-start" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="budget-end">End</FieldLabel>
+            <Input id="budget-end" type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+          </Field>
         </div>
       )}
-      <div>
-        <FieldLabel>Accounts</FieldLabel>
+      <Field>
+        <FieldLabel htmlFor="budget-accounts">Accounts</FieldLabel>
         <MultiSelect
+          id="budget-accounts"
           items={accounts.filter((a) => !a.archived || accountIds.includes(a.id))}
           value={accountIds}
           onChange={setAccountIds}
           placeholder="All accounts"
           noun="accounts"
         />
-      </div>
-      <div>
-        <FieldLabel>Categories</FieldLabel>
-        <MultiSelect items={categories} value={categoryIds} onChange={setCategoryIds} placeholder="All categories" noun="categories" />
-      </div>
-      <div>
-        <FieldLabel>Labels</FieldLabel>
+      </Field>
+      <Field>
+        <FieldLabel htmlFor="budget-categories">Categories</FieldLabel>
+        <MultiSelect id="budget-categories" items={categories} value={categoryIds} onChange={setCategoryIds} placeholder="All categories" noun="categories" />
+      </Field>
+      <Field>
+        <FieldLabel htmlFor="budget-labels">Labels</FieldLabel>
         <MultiSelect
+          id="budget-labels"
           items={labels.filter((l) => !l.archived || labelIds.includes(l.id))}
           value={labelIds}
           onChange={setLabelIds}
           placeholder="Any label"
           noun="labels"
         />
-      </div>
+      </Field>
       <ToggleRow label="Closed" description="Closing stamps today's date; reopening clears it" checked={closed} onChange={setClosed} />
-      <p className="text-xs text-muted pl-3">Type ({BUDGET_TYPE_LABELS[budget.type]}) and currency can&apos;t be changed.</p>
+      <FieldDescription>Type ({BUDGET_TYPE_LABELS[budget.type]}) and currency can&apos;t be changed.</FieldDescription>
       <ErrorBox error={error} />
-      <SaveRow onCancel={onDone} onSave={() => save()} pending={isPending} disabled={!name.trim() || limitInvalid} />
-    </div>
+      <FormActions onCancel={onDone} onSave={() => save()} pending={isPending} disabled={!name.trim() || limitInvalid} />
+    </FieldGroup>
   );
 }
 
 // ── Modal ─────────────────────────────────────────────────────────────────────
+
+const SCROLL_BODY = "min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-5";
 
 type Detail =
   | { kind: "account"; item: Account }
@@ -482,30 +482,38 @@ function detailTitle(d: Detail) {
 export function ManageDataModal({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const [tab, setTab] = useState<Tab>("accounts");
   const [detail, setDetail] = useState<Detail | null>(null);
-  const back = () => setDetail(null);
+  // Set after going back once, so the list slides in from the left only then, not as the modal opens.
+  const [returned, setReturned] = useState(false);
+  const back = () => { setDetail(null); setReturned(true); };
 
   return (
     <ModalTemplate
       open={open}
-      onOpenChange={(o) => { onOpenChange(o); if (!o) setDetail(null); }}
-      title="Manage data"
-      className="max-w-lg"
-      bodyClassName="flex flex-col flex-1 min-h-0 space-y-3"
+      onOpenChange={(o) => { onOpenChange(o); if (o) { setDetail(null); setReturned(false); } }}
+      title={detail ? detailTitle(detail) : "Manage data"}
+      className="h-[min(44rem,88dvh)] max-w-lg"
+      flush
     >
       {detail ? (
-        <>
-          <button onClick={back} className="flex items-center gap-1.5 text-sm text-muted hover:text-foreground pl-2 shrink-0">
-            <HugeiconsIcon icon={ArrowLeft01Icon} className="size-4" />
-            <span className="truncate">{detailTitle(detail)}</span>
-          </button>
-          <div className="overflow-y-auto flex-1 min-h-0 px-1 pb-1">
+        <div
+          key={detail.kind}
+          className="flex min-h-0 flex-1 animate-in flex-col duration-300 ease-spring fade-in-0 slide-in-from-right-8 max-md:h-[75dvh]"
+        >
+          <div className="shrink-0 px-3 pb-2">
+            <Button variant="ghost" size="sm" className="text-tint" onClick={back}>
+              <HugeiconsIcon icon={ArrowLeft01Icon} data-icon="inline-start" />
+              Back
+            </Button>
+          </div>
+          <div className={SCROLL_BODY}>
             {detail.kind === "account" && <AccountForm account={detail.item} onDone={back} onCancel={back} />}
             {detail.kind === "category" && (
-              <div className="space-y-4">
+              <div className="flex flex-col gap-4">
                 <CategoryForm category={detail.item} onDone={back} />
                 {!detail.item.customCategory && (
-                  <Button variant="ghost" className="w-full" onClick={() => setDetail({ kind: "subcategory", parent: detail.item })}>
-                    <HugeiconsIcon icon={Add01Icon} className="size-4" /> Add subcategory
+                  <Button variant="ghost" onClick={() => setDetail({ kind: "subcategory", parent: detail.item })}>
+                    <HugeiconsIcon icon={Add01Icon} data-icon="inline-start" />
+                    Add subcategory
                   </Button>
                 )}
               </div>
@@ -514,31 +522,43 @@ export function ManageDataModal({ open, onOpenChange }: { open: boolean; onOpenC
             {detail.kind === "label" && <LabelForm label={detail.item} onDone={back} />}
             {detail.kind === "budget" && <BudgetForm budget={detail.item} onDone={back} />}
           </div>
-        </>
+        </div>
       ) : (
-        <>
-          <div className="flex items-center gap-2 shrink-0">
-            <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="flex-1">
-              <TabsList className="bg-card w-full">
-                <TabsTrigger value="accounts" className="flex-1 px-1.5 text-xs sm:px-3 sm:text-sm">Accounts</TabsTrigger>
-                <TabsTrigger value="categories" className="flex-1 px-1.5 text-xs sm:px-3 sm:text-sm">Categories</TabsTrigger>
-                <TabsTrigger value="labels" className="flex-1 px-1.5 text-xs sm:px-3 sm:text-sm">Labels</TabsTrigger>
-                <TabsTrigger value="budgets" className="flex-1 px-1.5 text-xs sm:px-3 sm:text-sm">Budgets</TabsTrigger>
-              </TabsList>
-            </Tabs>
-          </div>
-          {tab === "labels" && (
-            <Button variant="card" size="sm" className="self-end shrink-0" onClick={() => setDetail({ kind: "label" })}>
-              <HugeiconsIcon icon={Add01Icon} className="size-3.5" /> New label
-            </Button>
+        <Tabs
+          value={tab}
+          onValueChange={(v) => setTab(v as Tab)}
+          className={cn(
+            "flex min-h-0 flex-1 flex-col max-md:h-[75dvh]",
+            returned && "animate-in duration-300 ease-spring fade-in-0 slide-in-from-left-8"
           )}
-          <div className="overflow-y-auto flex-1 min-h-0 pb-1">
-            {tab === "accounts" && <AccountsTab onOpen={(item) => setDetail({ kind: "account", item })} />}
-            {tab === "categories" && <CategoriesTab onOpen={(item) => setDetail({ kind: "category", item })} />}
-            {tab === "labels" && <LabelsTab onOpen={(item) => setDetail({ kind: "label", item })} />}
-            {tab === "budgets" && <BudgetsTab onOpen={(item) => setDetail({ kind: "budget", item })} />}
+        >
+          <div className="shrink-0 px-5 pb-4">
+            <TabsList className="w-full">
+              <TabsTrigger value="accounts">Accounts</TabsTrigger>
+              <TabsTrigger value="categories">Categories</TabsTrigger>
+              <TabsTrigger value="labels">Labels</TabsTrigger>
+              <TabsTrigger value="budgets">Budgets</TabsTrigger>
+            </TabsList>
           </div>
-        </>
+          <TabsContent value="accounts" className={SCROLL_BODY}>
+            <AccountsTab onOpen={(item) => setDetail({ kind: "account", item })} />
+          </TabsContent>
+          <TabsContent value="categories" className={SCROLL_BODY}>
+            <CategoriesTab onOpen={(item) => setDetail({ kind: "category", item })} />
+          </TabsContent>
+          <TabsContent value="labels" className={SCROLL_BODY}>
+            <div className="flex flex-col gap-3">
+              <Button variant="secondary" size="sm" className="self-end" onClick={() => setDetail({ kind: "label" })}>
+                <HugeiconsIcon icon={Add01Icon} data-icon="inline-start" />
+                New label
+              </Button>
+              <LabelsTab onOpen={(item) => setDetail({ kind: "label", item })} />
+            </div>
+          </TabsContent>
+          <TabsContent value="budgets" className={SCROLL_BODY}>
+            <BudgetsTab onOpen={(item) => setDetail({ kind: "budget", item })} />
+          </TabsContent>
+        </Tabs>
       )}
     </ModalTemplate>
   );

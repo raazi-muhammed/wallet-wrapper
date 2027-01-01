@@ -85,14 +85,14 @@ export function getCategoryIcon(name: string, groupName?: string): IconSvgElemen
 }
 
 export const ICON_BG_COLORS = [
-  "bg-pink-500/20 text-pink-400",
-  "bg-violet-500/20 text-violet-400",
-  "bg-emerald-500/20 text-emerald-400",
-  "bg-sky-500/20 text-sky-400",
-  "bg-amber-500/20 text-amber-400",
-  "bg-rose-500/20 text-rose-400",
-  "bg-teal-500/20 text-teal-400",
-  "bg-indigo-500/20 text-indigo-400",
+  "bg-chart-1/15 text-chart-1",
+  "bg-chart-2/15 text-chart-2",
+  "bg-chart-3/15 text-chart-3",
+  "bg-chart-4/15 text-chart-4",
+  "bg-chart-5/15 text-chart-5",
+  "bg-chart-6/15 text-chart-6",
+  "bg-chart-7/15 text-chart-7",
+  "bg-chart-8/15 text-chart-8",
 ]
 
 export function hashStr(s: string) {

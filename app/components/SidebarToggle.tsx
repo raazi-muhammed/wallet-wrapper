@@ -12,10 +12,10 @@ export function SidebarToggle() {
       <TooltipTrigger asChild>
         <SidebarTrigger
           // No `aria-expanded`: the ghost variant fills expanded buttons, which would leave this one lit while the sidebar is open.
-          className="hidden md:inline-flex size-8 -ml-2 shrink-0 rounded-full text-muted hover:text-foreground hover:bg-default dark:hover:bg-default"
+          className="hidden size-9 text-muted-foreground hover:text-foreground md:inline-flex"
         />
       </TooltipTrigger>
-      <TooltipContent side="bottom" className="flex items-center gap-2 font-sans text-xs font-normal">
+      <TooltipContent side="bottom" className="flex items-center gap-2">
         {open ? "Close sidebar" : "Open sidebar"}
         <Kbd>⌘B</Kbd>
       </TooltipContent>

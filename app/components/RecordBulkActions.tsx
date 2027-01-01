@@ -4,15 +4,18 @@ import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { ModalTemplate } from "@/templates/modal-template";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { patchRecords, deleteRecords } from "../actions";
 import type { Account, WalletRecord } from "../actions";
 import type { PatchRecordItem } from "@/lib/wallet-client";
 import { useCategories, useLabels, useCreateLabel } from "@/hooks/use-wallet-data";
-import { AccountSelect, CategorySelect } from "./AddRecordModal";
+import { useLastPresent } from "@/hooks/use-last-present";
+import { ConfirmDialog } from "./ConfirmDialog";
+import { AccountSelect, CategorySelect, LabelSelect } from "./Pickers";
 import { RECORD_STATES, recordDeleteGroup } from "@/lib/records";
 import { formatMoney } from "@/lib/format";
-import { ErrorBox, FieldLabel, LabelSelect, unwrap } from "./EditControls";
+import { ErrorBox, FormActions, unwrap } from "./EditControls";
 import { useDashboard } from "./DashboardProvider";
 
 type EditableState = (typeof RECORD_STATES)[number]["id"];
@@ -79,57 +82,54 @@ function BulkEditModal({ session, records, accounts, isOpen, onClose, onSuccess 
       open={isOpen}
       onOpenChange={(o) => { if (!o) { reset(); onClose(); } }}
       title={`Edit ${records.length} record${records.length === 1 ? "" : "s"}`}
-      bodyClassName="px-4 sm:px-6 pb-5 space-y-4"
     >
-      <p className="text-xs text-muted pl-3">Only the fields you set are changed. Everything else stays as it is.</p>
+      <FieldGroup>
+        <FieldDescription>Only the fields you set are changed. Everything else stays as it is.</FieldDescription>
 
-      <div>
-        <FieldLabel>Set category</FieldLabel>
-        <CategorySelect categories={categories} value={categoryId} onChange={setCategoryId} />
-      </div>
+        <Field>
+          <FieldLabel htmlFor="bulk-category">Set category</FieldLabel>
+          <CategorySelect id="bulk-category" categories={categories} value={categoryId} onChange={setCategoryId} />
+        </Field>
 
-      <div>
-        <FieldLabel>Add labels</FieldLabel>
-        <LabelSelect labels={labels} value={addLabelIds} onChange={setAddLabelIds} onCreate={createLabel} />
-      </div>
+        <Field>
+          <FieldLabel htmlFor="bulk-add-labels">Add labels</FieldLabel>
+          <LabelSelect id="bulk-add-labels" labels={labels} value={addLabelIds} onChange={setAddLabelIds} onCreate={createLabel} />
+        </Field>
 
-      <div>
-        <FieldLabel>Remove labels</FieldLabel>
-        <LabelSelect labels={labels} value={removeLabelIds} onChange={setRemoveLabelIds} placeholder="Remove labels" />
-      </div>
+        <Field>
+          <FieldLabel htmlFor="bulk-remove-labels">Remove labels</FieldLabel>
+          <LabelSelect id="bulk-remove-labels" labels={labels} value={removeLabelIds} onChange={setRemoveLabelIds} placeholder="Remove labels" />
+        </Field>
 
-      <div>
-        <FieldLabel>Set status</FieldLabel>
-        <Select value={recordState || "keep"} onValueChange={(v) => setRecordState(v === "keep" ? "" : v as EditableState)}>
-          <SelectTrigger className="w-full rounded-lg">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="keep">No change</SelectItem>
-            {RECORD_STATES.map((s) => <SelectItem key={s.id} value={s.id}>{s.label}</SelectItem>)}
-          </SelectContent>
-        </Select>
-        {skippedStates > 0 && <p className="text-xs text-muted mt-1 pl-3">{skippedStates} paired transfer{skippedStates === 1 ? "" : "s"} will keep their status.</p>}
-      </div>
+        <Field>
+          <FieldLabel htmlFor="bulk-status">Set status</FieldLabel>
+          <Select value={recordState || "keep"} onValueChange={(v) => setRecordState(v === "keep" ? "" : v as EditableState)}>
+            <SelectTrigger id="bulk-status">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                <SelectItem value="keep">No change</SelectItem>
+                {RECORD_STATES.map((s) => <SelectItem key={s.id} value={s.id}>{s.label}</SelectItem>)}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+          {skippedStates > 0 && <FieldDescription>{skippedStates} paired transfer{skippedStates === 1 ? "" : "s"} will keep their status.</FieldDescription>}
+        </Field>
 
-      <div>
-        <FieldLabel>Move to account</FieldLabel>
-        <AccountSelect accounts={moveTargets} value={accountId} onChange={setAccountId} placeholder="Keep current account" />
-        {skippedMoves > 0 && (
-          <p className="text-xs text-muted mt-1 pl-3">
-            {skippedMoves} record{skippedMoves === 1 ? "" : "s"} can&apos;t move (bank-synced account or different currency) and will stay put.
-          </p>
-        )}
-      </div>
+        <Field>
+          <FieldLabel htmlFor="bulk-account">Move to account</FieldLabel>
+          <AccountSelect id="bulk-account" accounts={moveTargets} value={accountId} onChange={setAccountId} placeholder="Keep current account" />
+          {skippedMoves > 0 && (
+            <FieldDescription>
+              {skippedMoves} record{skippedMoves === 1 ? "" : "s"} can&apos;t move (bank-synced account or different currency) and will stay put.
+            </FieldDescription>
+          )}
+        </Field>
 
-      <ErrorBox error={error} />
-
-      <div className="grid grid-cols-2 gap-2">
-        <Button variant="card" onClick={onClose}>Cancel</Button>
-        <Button onClick={() => apply()} disabled={nothingChosen || isPending}>
-          {isPending ? "Saving…" : "Apply"}
-        </Button>
-      </div>
+        <ErrorBox error={error} />
+        <FormActions onCancel={onClose} onSave={() => apply()} pending={isPending} disabled={nothingChosen} label="Apply" />
+      </FieldGroup>
     </ModalTemplate>
   );
 }
@@ -146,6 +146,7 @@ export function BulkActionBar({ session, selected, accounts, onSelectAll, onClea
 }) {
   const { invalidateRecords } = useDashboard();
   const [editing, setEditing] = useState(false);
+  const shownEditing = useLastPresent(editing || null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   const { mutate: runDelete, isPending: deleting, error: deleteError, reset } = useMutation({
@@ -171,36 +172,37 @@ export function BulkActionBar({ session, selected, accounts, onSelectAll, onClea
     totals.set(r.amount.currencyCode, (totals.get(r.amount.currencyCode) ?? 0) + r.amount.value);
   }
 
+  const hasPaired = selected.some((r) => r.transfer?.paired);
+
   return (
-    <div className="sticky bottom-4 z-20 rounded-xl bg-card shadow-lg border border-border px-3 py-2 space-y-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex flex-wrap items-baseline gap-x-2 pl-1 mr-auto">
-          <span className="text-sm font-medium text-foreground">{count} selected</span>
-          {[...totals].map(([currency, total]) => (
-            <span key={currency} className={`text-sm font-semibold tabular-nums ${total >= 0 ? "text-success" : "text-danger"}`}>
-              {total > 0 ? "+" : ""}{formatMoney(total, currency)}
+    <>
+      <div className="material-popover sticky bottom-4 z-20 flex animate-in flex-wrap items-center gap-2 rounded-2xl p-2 pl-4 duration-300 ease-spring fade-in-0 slide-in-from-bottom-4">
+        <div className="mr-auto flex min-w-0 flex-col">
+          <span className="text-sm font-semibold tabular-nums">{count} selected</span>
+          {totals.size > 0 && (
+            <span className="text-xs tabular-nums">
+              {[...totals].map(([currency, total]) => `${total > 0 ? "+" : ""}${formatMoney(total, currency)}`).join(" · ")}
             </span>
-          ))}
+          )}
         </div>
-        <Button size="sm" variant="ghost" onClick={onSelectAll}>Select all</Button>
-        <Button size="sm" variant="ghost" onClick={onClear}>Done</Button>
-        {confirmingDelete ? (
-          <>
-            <Button size="sm" variant="ghost" onClick={() => { reset(); setConfirmingDelete(false); }} disabled={deleting}>Keep</Button>
-            <Button size="sm" variant="destructive" onClick={() => runDelete()} disabled={deleting}>
-              {deleting ? "Deleting…" : `Delete ${count}`}
-            </Button>
-          </>
-        ) : (
-          <Button size="sm" variant="destructive" onClick={() => setConfirmingDelete(true)} disabled={count === 0}>Delete</Button>
-        )}
-        <Button size="sm" onClick={() => setEditing(true)} disabled={count === 0}>Edit</Button>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Button size="sm" variant="ghost" onClick={onSelectAll}>Select all</Button>
+          <Button size="sm" variant="ghost" onClick={onClear}>Done</Button>
+          <Button size="sm" variant="destructive" onClick={() => { reset(); setConfirmingDelete(true); }} disabled={count === 0}>Delete</Button>
+          <Button size="sm" onClick={() => setEditing(true)} disabled={count === 0}>Edit</Button>
+        </div>
       </div>
-      {confirmingDelete && selected.some((r) => r.transfer?.paired) && (
-        <p className="text-xs text-muted pl-1">Paired transfers are deleted together with their linked record.</p>
-      )}
-      <ErrorBox error={deleteError} />
-      {editing && (
+      <ConfirmDialog
+        open={confirmingDelete}
+        onOpenChange={setConfirmingDelete}
+        title={`Delete ${count} record${count === 1 ? "" : "s"}?`}
+        description={`This can't be undone.${hasPaired ? " Paired transfers are deleted together with their linked record." : ""}`}
+        confirmLabel="Delete"
+        pending={deleting}
+        error={deleteError}
+        onConfirm={() => runDelete()}
+      />
+      {shownEditing && (
         <BulkEditModal
           session={session}
           records={selected}
@@ -210,6 +212,6 @@ export function BulkActionBar({ session, selected, accounts, onSelectAll, onClea
           onSuccess={onDone}
         />
       )}
-    </div>
+    </>
   );
 }

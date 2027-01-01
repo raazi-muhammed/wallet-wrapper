@@ -3,12 +3,16 @@
 import { useState } from "react";
 import { useTheme } from "next-themes";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Settings01Icon, Tick02Icon } from "@hugeicons/core-free-icons";
+import { ComputerIcon, Moon02Icon, Settings01Icon, Sun03Icon } from "@hugeicons/core-free-icons";
 import type { ApiStats } from "../actions";
 import type { Period } from "@/hooks/use-wallet-data";
 import { Button } from "@/components/ui/button";
 import { ModalTemplate } from "@/templates/modal-template";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Field, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Spinner } from "@/components/ui/spinner";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { UsageBar } from "./EditControls";
 
 function fmtRelative(iso: string) {
   const diff = Date.now() - new Date(iso).getTime();
@@ -19,6 +23,19 @@ function fmtRelative(iso: string) {
   if (hrs < 24) return `${hrs}h ago`;
   return `${Math.floor(hrs / 24)}d ago`;
 }
+
+const PERIODS: { id: Period; label: string }[] = [
+  { id: "3m", label: "3 mo" },
+  { id: "6m", label: "6 mo" },
+  { id: "1y", label: "1 year" },
+  { id: "all", label: "All" },
+];
+
+const THEMES = [
+  { id: "system", label: "System", icon: ComputerIcon },
+  { id: "light", label: "Light", icon: Sun03Icon },
+  { id: "dark", label: "Dark", icon: Moon02Icon },
+];
 
 // ── Settings Popover ──────────────────────────────────────────────────────────
 
@@ -43,8 +60,8 @@ export function SettingsPopover({
   const [draft, setDraft] = useState("");
   const { theme, setTheme } = useTheme();
 
-  const used = stats ? stats.rateLimit - stats.rateLimitRemaining : null;
-  const pct = stats ? Math.round((used! / stats.rateLimit) * 100) : null;
+  const used = stats ? stats.rateLimit - stats.rateLimitRemaining : 0;
+  const pct = stats && stats.rateLimit > 0 ? (used / stats.rateLimit) * 100 : 0;
 
   function handleSaveAndClose(t: string) {
     onSave(t);
@@ -67,157 +84,109 @@ export function SettingsPopover({
           variant="ghost"
           size="icon"
           aria-label="Settings"
-          className="rounded-full text-muted hover:bg-secondary dark:hover:bg-secondary aria-expanded:bg-secondary focus-visible:border-transparent focus-visible:ring-0"
+          className="text-muted-foreground"
         >
-          <HugeiconsIcon icon={Settings01Icon} className="size-4" />
+          <HugeiconsIcon icon={Settings01Icon} />
         </Button>
       }
     >
-      <div className="space-y-2">
-        <p className="text-sm font-medium text-muted pl-4">API Connection</p>
-        <div className="rounded-xl bg-card p-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-1.5 text-sm">
-              <span className={`size-2 rounded-full ${connected ? "bg-success" : "bg-muted"}`} />
-              <span className="text-foreground font-medium">{connected ? "Connected" : "Not connected"}</span>
-            </div>
-            {connected && (
-              <button
-                onClick={handleDisconnectAndClose}
-                className="px-3 py-1 rounded-lg border border-border text-xs font-medium text-muted hover:text-danger hover:border-danger transition-colors"
-              >
-                Disconnect
-              </button>
-            )}
-          </div>
-
+      <FieldGroup>
+        <FieldSet className="gap-2">
+          <FieldLegend variant="label">Connection</FieldLegend>
           {connected ? (
-            <p className="font-mono text-xs text-muted">{maskedToken}</p>
+            <div className="flex items-center justify-between gap-3 rounded-xl bg-card px-4 py-3">
+              <div className="flex min-w-0 flex-col">
+                <span className="flex items-center gap-2 text-sm font-medium">
+                  <span className="size-2 rounded-full bg-success" />
+                  Connected
+                </span>
+                <span className="truncate font-mono text-xs text-muted-foreground">{maskedToken}</span>
+              </div>
+              <Button variant="destructive" size="sm" onClick={handleDisconnectAndClose}>Disconnect</Button>
+            </div>
           ) : (
-            <>
-              <input
-                type="password"
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && draft && handleSaveAndClose(draft)}
-                placeholder="Paste your bearer token…"
-                className="w-full rounded-lg border border-border bg-background text-foreground placeholder:text-muted px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent"
-              />
-              <button
-                onClick={() => handleSaveAndClose(draft)}
-                disabled={!draft}
-                className="w-full py-2 rounded-lg bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 disabled:opacity-40 transition-colors"
-              >
-                Connect
-              </button>
-            </>
-          )}
-        </div>
-      </div>
-
-      <div className="space-y-2">
-        <p className="text-sm font-medium text-muted pl-4">Period</p>
-        <Select value={period} onValueChange={(v) => setPeriod(v as Period)}>
-          <SelectTrigger className="w-full rounded-xl bg-card border-0 px-4 py-3 h-auto text-sm">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="3m">3 Months</SelectItem>
-            <SelectItem value="6m">6 Months</SelectItem>
-            <SelectItem value="1y">1 Year</SelectItem>
-            <SelectItem value="all">All Time</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
-
-      <div className="space-y-2">
-        <p className="text-sm font-medium text-muted pl-4">Theme</p>
-        <div className="grid grid-cols-3 gap-2">
-          {([
-            { id: "system", label: "System" },
-            { id: "light", label: "Light" },
-            { id: "dark", label: "Dark" },
-          ] as const).map((t) => {
-            const selected = theme === t.id;
-            return (
-              <button
-                key={t.id}
-                onClick={() => setTheme(t.id)}
-                className="flex flex-col items-center gap-1.5"
-              >
-                <div
-                  className={`relative w-full aspect-video rounded-xl overflow-hidden border-2 transition-colors ${
-                    selected ? "border-primary" : "border-border"
-                  }`}
-                >
-                  {t.id === "system" ? (
-                    <div className="absolute inset-0 flex">
-                      <div className="flex-1 flex items-center justify-center" style={{ background: "#0a0a0a" }}>
-                        <span className="px-2 py-0.5 rounded-full border border-white/30 text-white text-[9px] font-semibold">Aa</span>
-                      </div>
-                      <div className="flex-1 flex items-center justify-center" style={{ background: "#e8e8e8" }}>
-                        <span className="px-2 py-0.5 rounded-full bg-white text-black text-[9px] font-semibold shadow-sm">Aa</span>
-                      </div>
-                    </div>
-                  ) : t.id === "light" ? (
-                    <div className="absolute inset-0 flex items-center justify-center" style={{ background: "#e8e8e8" }}>
-                      <span className="px-2 py-0.5 rounded-full bg-white text-black text-[9px] font-semibold shadow-sm">Aa</span>
-                    </div>
-                  ) : (
-                    <div className="absolute inset-0 flex items-center justify-center" style={{ background: "#0a0a0a" }}>
-                      <span className="px-2 py-0.5 rounded-full border border-white/30 text-white text-[9px] font-semibold">Aa</span>
-                    </div>
-                  )}
-                  {selected && (
-                    <div className="absolute bottom-1 right-1 size-4 rounded-full bg-primary flex items-center justify-center">
-                      <HugeiconsIcon icon={Tick02Icon} className="size-2.5 text-primary-foreground" />
-                    </div>
-                  )}
-                </div>
-                <span className={`text-xs ${selected ? "text-foreground font-medium" : "text-muted"}`}>{t.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {stats && (
-        <div className="space-y-2">
-          <p className="text-sm font-medium text-muted pl-4">API Usage Stats</p>
-          <div className="rounded-xl overflow-hidden bg-card">
-            <div className="px-4 py-3 space-y-1.5">
-              <div className="flex justify-between text-xs text-muted">
-                <span>Rate limit</span>
-                <span className="font-mono text-foreground">{used} / {stats.rateLimit} req/hr</span>
-              </div>
-              <div className="h-1.5 rounded-full bg-default overflow-hidden">
-                <div
-                  className={`h-full rounded-full transition-all ${pct! > 80 ? "bg-danger" : "bg-success"}`}
-                  style={{ width: `${pct}%` }}
+            <form
+              className="flex flex-col gap-3"
+              onSubmit={(e) => { e.preventDefault(); if (draft) handleSaveAndClose(draft); }}
+            >
+              <Field>
+                <FieldLabel htmlFor="settings-token">API token</FieldLabel>
+                <Input
+                  id="settings-token"
+                  type="password"
+                  autoComplete="off"
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  placeholder="Paste your bearer token"
                 />
-              </div>
-            </div>
+              </Field>
+              <Button type="submit" disabled={!draft}>Connect</Button>
+            </form>
+          )}
+        </FieldSet>
 
-            <div className="flex items-center justify-between px-4 py-3 text-sm border-t border-separator">
-              <span className="text-muted">Last change</span>
-              <span className="text-foreground font-medium">
-                {stats.lastDataChangeAt ? fmtRelative(stats.lastDataChangeAt) : "—"}
-              </span>
-            </div>
-            <div className="flex items-center justify-between px-4 py-3 text-sm border-t border-separator">
-              <span className="text-muted">Revision</span>
-              <span className="text-foreground font-medium font-mono">{stats.lastDataChangeRev ?? "—"}</span>
-            </div>
-            <div className="flex items-center justify-between px-4 py-3 text-sm border-t border-separator">
-              <span className="text-muted">Sync status</span>
-              <span className="flex items-center gap-1.5">
-                <span className={`size-2 rounded-full ${stats.syncInProgress ? "bg-warning animate-pulse" : "bg-success"}`} />
-                <span className="text-foreground font-medium">{stats.syncInProgress ? "Syncing…" : "Up to date"}</span>
-              </span>
-            </div>
-          </div>
-        </div>
-      )}
+        <FieldSet className="gap-2">
+          <FieldLegend variant="label">Show records from</FieldLegend>
+          <ToggleGroup
+            type="single"
+            variant="segmented"
+            aria-label="Show records from"
+            value={period}
+            // Radix sends "" when the selected item is pressed again; one is always chosen here.
+            onValueChange={(v) => { if (v) setPeriod(v as Period); }}
+          >
+            {PERIODS.map((p) => <ToggleGroupItem key={p.id} value={p.id}>{p.label}</ToggleGroupItem>)}
+          </ToggleGroup>
+        </FieldSet>
+
+        <FieldSet className="gap-2">
+          <FieldLegend variant="label">Appearance</FieldLegend>
+          <ToggleGroup
+            type="single"
+            variant="segmented"
+            aria-label="Appearance"
+            value={theme}
+            onValueChange={(v) => { if (v) setTheme(v); }}
+          >
+            {THEMES.map((t) => (
+              <ToggleGroupItem key={t.id} value={t.id}>
+                <HugeiconsIcon icon={t.icon} />
+                {t.label}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </FieldSet>
+
+        {stats && (
+          <FieldSet className="gap-2">
+            <FieldLegend variant="label">API usage</FieldLegend>
+            <dl className="flex flex-col divide-y rounded-xl bg-card px-4 text-sm">
+              <div className="flex flex-col gap-2 py-3">
+                <div className="flex justify-between gap-3">
+                  <dt className="text-muted-foreground">Requests this hour</dt>
+                  <dd className="tabular-nums">{used} of {stats.rateLimit}</dd>
+                </div>
+                <UsageBar pct={pct} label="Hourly request limit used" />
+              </div>
+              <StatRow label="Last change">{stats.lastDataChangeAt ? fmtRelative(stats.lastDataChangeAt) : "—"}</StatRow>
+              <StatRow label="Revision"><span className="font-mono">{stats.lastDataChangeRev ?? "—"}</span></StatRow>
+              <StatRow label="Sync">
+                {stats.syncInProgress && <Spinner />}
+                {stats.syncInProgress ? "Syncing…" : "Up to date"}
+              </StatRow>
+            </dl>
+          </FieldSet>
+        )}
+      </FieldGroup>
     </ModalTemplate>
+  );
+}
+
+function StatRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-3 py-3">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="flex min-w-0 items-center gap-1.5 truncate">{children}</dd>
+    </div>
   );
 }

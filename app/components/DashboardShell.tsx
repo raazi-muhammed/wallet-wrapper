@@ -55,7 +55,12 @@ function DashboardPanels({
   const { open, setOpen, isMobile } = useSidebar();
   const { session, tokenReady, sidebarWidthPx, setSidebarWidthPx } = useDashboard();
   const needsConnect = tokenReady && !session;
-  const isDetailActive = usePathname() !== "/" || needsConnect;
+  const pathname = usePathname();
+  const isDetailActive = pathname !== "/" || needsConnect;
+  // Turns on the phone push animation (globals.css) from the first navigation on.
+  const [initialPathname] = useState(pathname);
+  const [navigated, setNavigated] = useState(false);
+  if (!navigated && pathname !== initialPathname) setNavigated(true);
   // `defaultSize` is a mount-only hint, not a controlled "current size" prop —
   // it must never be re-fed the live `sidebarWidthPx`. `onResize` updates
   // that state on every drag frame; passing the updated value straight back
@@ -97,6 +102,7 @@ function DashboardPanels({
           content is just clipped by the Group with nothing to scroll it. */}
       <ResizablePanelGroup
         orientation="horizontal"
+        data-navigated={navigated}
         style={{ height: "100dvh", overflow: "hidden" }}
       >
         <ResizablePanel
@@ -117,7 +123,7 @@ function DashboardPanels({
           {sidebar}
         </ResizablePanel>
         <ResizableHandle
-          className="hidden md:flex after:bg-transparent"
+          className="hidden md:flex -mx-1.25 z-30 after:bg-border"
           // Double-click resets to `defaultSize`, which is 0 if the page loaded collapsed.
           disableDoubleClick={!initialOpen}
         />

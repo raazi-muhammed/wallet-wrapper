@@ -523,7 +523,10 @@ export function AccountRecordsView({ accountId }: { accountId?: string }) {
   if (initialLoading) {
     return (
       <Page title={accountId === undefined ? "All Accounts" : currentAccount?.name ?? "Account"}>
-        <Skeleton className="h-10 w-full rounded-lg" />
+        <div className="flex gap-2">
+          <Skeleton className="h-10 flex-1 rounded-lg pointer-coarse:h-11" />
+          <Skeleton className="h-10 w-10 rounded-lg @xl:w-26 pointer-coarse:h-11" />
+        </div>
         <RecordsSkeleton counts={[3, 2, 4]} />
       </Page>
     );
@@ -562,44 +565,44 @@ export function AccountRecordsView({ accountId }: { accountId?: string }) {
         <span className="tabular-nums">{formatMoney(currentAccount.balance.currentBalance, currentAccount.balance.currencyCode)} balance</span>
       )}
       actions={
-        <>
-          {/* Just the icons where the pane is narrow, so the title keeps its room. */}
-          <Button
-            variant="ghost"
-            onClick={() => setSelectedIds(selectedIds ? null : new Set())}
-            aria-label={selectedIds ? "Stop selecting" : "Select records"}
-            aria-pressed={!!selectedIds}
-            className="@max-xl:w-10 @max-xl:p-0!"
-          >
-            <HugeiconsIcon icon={CheckListIcon} data-icon="inline-start" />
-            <span className="hidden @xl:inline">Select</span>
-          </Button>
-          <Button onClick={openAdd} disabled={!session} aria-label="Add record" className="@max-xl:w-10 @max-xl:p-0!">
-            <HugeiconsIcon icon={Add01Icon} data-icon="inline-start" />
-            <span className="hidden @xl:inline">Add record</span>
-          </Button>
-        </>
+        // Just the icon where the pane is narrow, so the title keeps its room.
+        <Button onClick={openAdd} disabled={!session} aria-label="Add record" className="@max-xl:w-10 @max-xl:p-0!">
+          <HugeiconsIcon icon={Add01Icon} data-icon="inline-start" />
+          <span className="hidden @xl:inline">Add record</span>
+        </Button>
       }
     >
-      <InputGroup>
-        <InputGroupAddon>
-          <HugeiconsIcon icon={Search01Icon} />
-        </InputGroupAddon>
-        <InputGroupInput
-          type="text"
-          aria-label="Search records"
-          placeholder={currentAccount ? `Search ${currentAccount.name}` : "Search by note or payee"}
-          value={searchInput}
-          onChange={(e) => setSearchInput(e.target.value)}
-        />
-        {searchInput && (
-          <InputGroupAddon align="inline-end">
-            <InputGroupButton size="icon-xs" aria-label="Clear search" onClick={() => setSearchInput("")}>
-              <HugeiconsIcon icon={Cancel01Icon} />
-            </InputGroupButton>
+      <div className="flex items-center gap-2">
+        <InputGroup>
+          <InputGroupAddon>
+            <HugeiconsIcon icon={Search01Icon} />
           </InputGroupAddon>
-        )}
-      </InputGroup>
+          <InputGroupInput
+            type="text"
+            aria-label="Search records"
+            placeholder={currentAccount ? `Search ${currentAccount.name}` : "Search by note or payee"}
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+          />
+          {searchInput && (
+            <InputGroupAddon align="inline-end">
+              <InputGroupButton size="icon-xs" aria-label="Clear search" onClick={() => setSearchInput("")}>
+                <HugeiconsIcon icon={Cancel01Icon} />
+              </InputGroupButton>
+            </InputGroupAddon>
+          )}
+        </InputGroup>
+        {/* Beside the search, since both act on the list below. Just the icon where the pane is narrow. */}
+        <Button
+          variant="secondary"
+          onClick={() => setSelectedIds(selectedIds ? null : new Set())}
+          aria-label={selectedIds ? "Stop selecting" : "Select records"}
+          className={cn("rounded-lg bg-input hover:bg-accent @max-xl:w-10 @max-xl:p-0! @xl:w-26", selectedIds && "text-tint")}
+        >
+          <HugeiconsIcon icon={CheckListIcon} data-icon="inline-start" />
+          <span className="hidden @xl:inline">{selectedIds ? "Done" : "Select"}</span>
+        </Button>
+      </div>
 
       {showRecordsSkeleton ? (
         <RecordsSkeleton />

@@ -33,6 +33,7 @@ import { cn, getAccountIcon } from "@/lib/utils";
 import { useScrolledPast } from "@/hooks/use-scrolled-past";
 import { IconTile } from "./IconTile";
 import { useDashboard } from "./DashboardProvider";
+import { SidebarToggle } from "./SidebarToggle";
 import { SettingsPopover } from "./SettingsPopover";
 import { AccountSearch } from "./AccountSearch";
 import { ErrorBox, NoAccounts } from "./EditControls";
@@ -198,15 +199,17 @@ export function AccountSidebarList() {
   // "floating"/fixed-position variant needed, and no per-breakpoint
   // branching here — same markup at every width).
   return (
-    <Sidebar collapsible="none" className="h-full w-full">
+    <Sidebar collapsible="none" className="@container h-full w-full">
       <SidebarContent className="relative gap-5 pb-6">
         <div ref={topRef} aria-hidden className="absolute top-0 h-px w-full" />
         <header
           data-scrolled={scrolled}
-          className="material-bar sticky top-0 z-20 -mb-3 flex h-14 shrink-0 items-center justify-between pr-2 pl-5.5 [--bar:var(--sidebar)]"
+          className="material-bar sticky top-0 z-20 -mb-3 flex h-14 shrink-0 items-center gap-1 pr-2 pl-5.5 md:pl-3.5 [--bar:var(--sidebar)]"
         >
-          <span className="truncate text-xl font-bold">Wallet</span>
-          <div className="flex items-center">
+          <SidebarToggle place="sidebar" />
+          {/* Left out of a sidebar dragged too narrow for it, rather than cut short. */}
+          <span className="truncate text-xl font-bold @max-[15.5rem]:hidden">Wallet</span>
+          <div className="ml-auto flex shrink-0 items-center">
             {activeAccounts.length > 0 && <AccountSearch accounts={activeAccounts} />}
             <ManageDataButton />
             <SettingsPopover

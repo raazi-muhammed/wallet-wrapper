@@ -27,7 +27,8 @@ export function Page({ title, titleAction, subtitle, actions, children }: {
       <div ref={topRef} aria-hidden className="absolute top-0 h-px w-full" />
       <header data-scrolled={scrolled} className="material-bar sticky top-0 z-20 flex h-14 items-center gap-1 px-3 sm:px-5">
         <BackButton />
-        <SidebarToggle />
+        {/* Lines up with the one in the sidebar's header. */}
+        <SidebarToggle place="page" className="-ml-1.5" />
         <span
           aria-hidden
           className={cn(
